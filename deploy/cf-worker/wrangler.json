@@ -1,0 +1,7 @@
+{
+  "name": "20q-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-05-19",
+  "workers_dev": false,
+  "preview_urls": false
+}

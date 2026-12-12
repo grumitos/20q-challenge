@@ -5,10 +5,7 @@ name: Update
 # passes on the update; a failed deploy goes back to the previous release and reverts
 # the update. Any failure leaves this run red.
 on:
-  schedule:
-    # Sundays 20:50 in Lima. GitHub has been starting scheduled runs six to ten hours late,
-    # which puts this one before dawn there; on time, it still runs outside the working week.
-    - cron: "50 1 * * 1"
+  # Paused while 20q serves from instabox-2 pending Instabox deploy automation.
   workflow_dispatch:
 
 permissions:

@@ -34,10 +34,11 @@ jobs:
       - run: npm run verify
       - run: npm audit --omit=dev --audit-level=high
 
-  deploy-vps:
-    needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    uses: ./.github/workflows/deploy-vps.yml
-    with:
-      target_sha: ${{ github.sha }}
-    secrets: inherit
+  # Paused while 20q serves from instabox-2 instead of OVH.
+  # deploy-vps:
+  #   needs: check
+  #   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  #   uses: ./.github/workflows/deploy-vps.yml
+  #   with:
+  #     target_sha: ${{ github.sha }}
+  #   secrets: inherit

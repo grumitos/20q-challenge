@@ -11,7 +11,12 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 name="20q-$(date -u +%Y%m%dT%H%M%SZ).sqlite.age"
-sqlite3 /var/lib/20q/20q.sqlite ".backup '$work/20q.sqlite'"
+if command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 /var/lib/20q/20q.sqlite ".backup '$work/20q.sqlite'"
+else
+  python3 -c 'import sqlite3, sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()' \
+    /var/lib/20q/20q.sqlite "$work/20q.sqlite"
+fi
 age --encrypt --recipient "$Q20_BACKUP_AGE_RECIPIENT" --output "$work/$name" "$work/20q.sqlite"
 # The bucket refuses a body whose digest is not this one.
 digest="$(sha256sum "$work/$name" | cut -d' ' -f1)"
