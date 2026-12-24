@@ -1,4 +1,7 @@
+"use client";
+
 import * as Dialog from "@radix-ui/react-dialog";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { PlayerSnapshot, Wrapped2026, WrappedChampion, WrappedPlayer } from "../../lib/leaderboard";
 import {
   championDisplayName,
@@ -6,10 +9,11 @@ import {
   championSplashUrl,
   championView,
   firstName,
-  kdaRatio,
+  matchDetailsUrl,
   roleShares,
   winRateTone,
 } from "../../lib/ui-format";
+import { ExternalIcon } from "./icons";
 import { Avatar, ChampionBars, RoleBarList } from "./primitives";
 
 export const WRAPPED_TITLE = "Wrapped 2026";
@@ -20,6 +24,11 @@ const MONTHS = [
 ] as const;
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"] as const;
 const NUMBER_FORMAT = new Intl.NumberFormat("es-PE");
+
+/** Mirror of the CSS entrance rhythm, so the numbers start as the card lands. */
+const CARD_DELAY_MS = 160;
+const CARD_STEP_MS = 40;
+const COUNT_DURATION_MS = 900;
 
 function formatCount(value: number) {
   return NUMBER_FORMAT.format(Math.max(0, Math.round(value)));
@@ -38,19 +47,85 @@ function formatLongDuration(seconds: number) {
   return rest > 0 ? `${hours} h ${String(rest).padStart(2, "0")} min` : `${hours} h`;
 }
 
-function formatAverageDuration(seconds: number, games: number) {
-  return games > 0 ? formatLongDuration(seconds / games) : "—";
+function formatPercent(value: number) {
+  return `${value.toFixed(1)}%`;
 }
 
-function formatWinRate(wins: number, games: number) {
-  return games > 0 ? `${((wins / games) * 100).toFixed(1)}%` : "—";
+function formatOneDecimal(value: number) {
+  return value.toFixed(1);
 }
 
-/** Kills / deaths / assists per game, the same figure the profile card shows. */
-function formatPerGame(entry: Pick<WrappedPlayer, "games" | "kills" | "deaths" | "assists">) {
-  if (entry.games <= 0) return "—";
-  const per = (value: number) => (value / entry.games).toFixed(1);
-  return `${per(entry.kills)} / ${per(entry.deaths)} / ${per(entry.assists)}`;
+function formatStreak(value: number) {
+  return `${formatCount(value)}V`;
+}
+
+function formatKills(value: number) {
+  return `${formatCount(value)} kills`;
+}
+
+function kdaValue(kills: number, deaths: number, assists: number) {
+  return (kills + assists) / Math.max(1, deaths);
+}
+
+/**
+ * A number that climbs to its value when the view opens, and to its new value
+ * when a refresh moves it. Direct DOM writes keep a roster of counters cheap;
+ * the final figure sits invisibly in the same grid cell so the layout never
+ * shifts while the digits climb, and the accessible text is the settled one.
+ */
+function AnimatedNumber({ value, format, delay = 0, duration = COUNT_DURATION_MS }: {
+  value: number;
+  format: (value: number) => string;
+  delay?: number;
+  duration?: number;
+}) {
+  const live = useRef<HTMLSpanElement>(null);
+  const from = useRef(0);
+  const formatRef = useRef(format);
+  const finalText = format(value);
+
+  useLayoutEffect(() => {
+    formatRef.current = format;
+  });
+
+  useLayoutEffect(() => {
+    const node = live.current;
+    if (!node) return;
+    const start = from.current;
+    const finish = () => {
+      from.current = value;
+      node.textContent = formatRef.current(value);
+    };
+    if (start === value || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      finish();
+      return;
+    }
+    let frame = 0;
+    const began = performance.now() + delay;
+    const step = (now: number) => {
+      if (now < began) {
+        frame = requestAnimationFrame(step);
+        return;
+      }
+      const progress = Math.min(1, (now - began) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = start + (value - start) * eased;
+      from.current = current;
+      node.textContent = formatRef.current(current);
+      if (progress < 1) frame = requestAnimationFrame(step);
+      else finish();
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value, delay, duration]);
+
+  return (
+    <span className="countup">
+      <span className="countup__ghost" aria-hidden="true">{finalText}</span>
+      <span ref={live} className="countup__live" aria-hidden="true">{format(0)}</span>
+      <span className="sr-only">{finalText}</span>
+    </span>
+  );
 }
 
 function ChampionChip({ champion, version, label, tone }: {
@@ -115,8 +190,18 @@ function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds }
   const podium = place === 2 || place === 3;
   const splash = lead || podium ? entry.mostPlayed?.id ?? entry.best?.id ?? entry.worst?.id ?? null : null;
   const className = `wrapped__player${lead ? " is-lead" : podium ? ` is-podium place-${place}` : ""}`;
+  const baseDelay = CARD_DELAY_MS + (place - 1) * CARD_STEP_MS;
+  const bestGame = entry.bestGame;
+  const bestGameHref = bestGame ? matchDetailsUrl(bestGame.matchId) : null;
+  const bestChampion = bestGame ? championDisplayName({ id: bestGame.championId, name: bestGame.championName }) : null;
+  const bestGameTitle = bestGame && bestChampion
+    ? `${bestChampion} · ${bestGame.kills}/${bestGame.deaths}/${bestGame.assists} · ${bestGame.won ? "Victoria" : "Derrota"} · Abrir en League of Graphs`
+    : undefined;
+  const bestGameLabel = bestGame && bestChampion
+    ? `Mejor partida de ${name}: ${bestGame.kills} kills con ${bestChampion}, ${bestGame.kills}/${bestGame.deaths}/${bestGame.assists}, ${bestGame.won ? "victoria" : "derrota"}. Abrir en League of Graphs`
+    : undefined;
   return (
-    <article className={className}>
+    <article className={className} style={{ "--wrapped-order": place - 1 } as CSSProperties}>
       {splash ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img className="wrapped__player-art" src={championSplashUrl(splash)} alt="" aria-hidden="true" loading="lazy" decoding="async" />
@@ -130,46 +215,80 @@ function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds }
         </h3>
         <span className="wrapped__time">
           <small className="wrapped__time-label">Tiempo jugado</small>
-          <b className="mono">{formatHours(entry.durationSeconds)}<small> h</small></b>
+          <b className="mono"><AnimatedNumber value={entry.durationSeconds} format={formatHours} delay={baseDelay} /><small> h</small></b>
         </span>
       </div>
       <span className="wrapped__volume" aria-hidden="true"><i style={{ width: `${share}%` }} /></span>
       <dl className="wrapped__player-stats">
         <div>
           <dt>Partidas</dt>
-          <dd className="mono">{formatCount(entry.games)}</dd>
+          <dd className="mono"><AnimatedNumber value={entry.games} format={formatCount} delay={baseDelay + 40} /></dd>
         </div>
         <div>
           <dt>Winrate</dt>
-          <dd className={`mono tone-${winRateLabel}`}>{formatWinRate(entry.wins, entry.games)}</dd>
+          <dd className={`mono tone-${winRateLabel}`}>
+            {entry.games > 0
+              ? <AnimatedNumber value={winRate} format={formatPercent} delay={baseDelay + 80} />
+              : "—"}
+          </dd>
         </div>
         <div>
           <dt>KDA</dt>
-          <dd className="mono">{kdaRatio(entry.kills, entry.deaths, entry.assists)}</dd>
+          <dd className="mono"><AnimatedNumber value={kdaValue(entry.kills, entry.deaths, entry.assists)} format={formatOneDecimal} delay={baseDelay + 120} /></dd>
         </div>
       </dl>
       <dl className="wrapped__details">
         <div>
           <dt>K/D/A por partida</dt>
-          <dd className="mono">{formatPerGame(entry)}</dd>
+          <dd className="mono">
+            {entry.games > 0 ? (
+              <>
+                <AnimatedNumber value={entry.kills / entry.games} format={formatOneDecimal} delay={baseDelay + 160} />
+                {" / "}
+                <AnimatedNumber value={entry.deaths / entry.games} format={formatOneDecimal} delay={baseDelay + 190} />
+                {" / "}
+                <AnimatedNumber value={entry.assists / entry.games} format={formatOneDecimal} delay={baseDelay + 220} />
+              </>
+            ) : "—"}
+          </dd>
         </div>
         <div>
           <dt>Dur. media</dt>
-          <dd className="mono">{formatAverageDuration(entry.durationSeconds, entry.games)}</dd>
+          <dd className="mono">
+            {entry.games > 0
+              ? <AnimatedNumber value={entry.durationSeconds / entry.games} format={formatLongDuration} delay={baseDelay + 250} />
+              : "—"}
+          </dd>
         </div>
         <div>
           <dt>Mejor racha</dt>
-          <dd className="mono">{entry.bestWinStreak}V</dd>
+          <dd className="mono"><AnimatedNumber value={entry.bestWinStreak} format={formatStreak} delay={baseDelay + 280} /></dd>
         </div>
         <div>
           <dt>Mejor partida</dt>
-          <dd className="mono">{formatCount(entry.bestKills)} kills</dd>
+          <dd className="mono">
+            {bestGameHref && bestGame ? (
+              <a
+                className="wrapped__link"
+                href={bestGameHref}
+                target="_blank"
+                rel="noreferrer"
+                title={bestGameTitle}
+                aria-label={bestGameLabel}
+              >
+                <AnimatedNumber value={bestGame.kills} format={formatKills} delay={baseDelay + 310} />
+                <ExternalIcon size={11} />
+              </a>
+            ) : (
+              <AnimatedNumber value={bestGame?.kills ?? entry.bestKills} format={formatKills} delay={baseDelay + 310} />
+            )}
+          </dd>
         </div>
       </dl>
       <p className="wrapped__feats">
-        <span><b className="mono">{formatCount(entry.cleanGames)}</b> sin morir</span>
-        <span><b className="mono">{formatCount(entry.tenKillGames)}</b> con 10+ kills</span>
-        <span><b className="mono">{formatCount(entry.championPool)}</b> campeones</span>
+        <span><b className="mono"><AnimatedNumber value={entry.cleanGames} format={formatCount} delay={baseDelay + 340} /></b> sin morir</span>
+        <span><b className="mono"><AnimatedNumber value={entry.tenKillGames} format={formatCount} delay={baseDelay + 370} /></b> con 10+ kills</span>
+        <span><b className="mono"><AnimatedNumber value={entry.championPool} format={formatCount} delay={baseDelay + 400} /></b> campeones</span>
       </p>
       <ChampionSet entry={entry} version={version} />
     </article>
@@ -196,6 +315,7 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
   const peakMonth = time.peakMonth ? MONTHS[time.peakMonth.month - 1] ?? "—" : "—";
   const peakWeekday = time.peakWeekday ? WEEKDAYS[time.peakWeekday.weekday] ?? "—" : "—";
   const peakHour = time.peakHour ? `${String(time.peakHour.hour).padStart(2, "0")}:00` : "—";
+  const longestHref = totals.longestMatchId ? matchDetailsUrl(totals.longestMatchId) : null;
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -224,26 +344,38 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
               <div className="wrapped__hero">
                 {coverChampion ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="wrapped__hero-art" src={championSplashUrl(coverChampion.id)} alt="" aria-hidden="true" decoding="async" />
+                  <img className="wrapped__hero-art" src={championSplashUrl(coverChampion.id)} alt="" aria-hidden="true" decoding="async" fetchPriority="high" />
                 ) : null}
                 <div className="wrapped__hero-lead">
                   <p className="wrapped__kicker">El año en cifras</p>
                   <dl className="wrapped__hero-stats">
                     <div>
                       <dt>Tiempo de juego</dt>
-                      <dd className="mono">{formatHours(totals.durationSeconds)}<small> h</small></dd>
+                      <dd className="mono"><AnimatedNumber value={totals.durationSeconds} format={formatHours} delay={60} /><small> h</small></dd>
                     </div>
                     <div>
                       <dt>Partidas</dt>
-                      <dd className="mono">{formatCount(totals.games)}</dd>
+                      <dd className="mono"><AnimatedNumber value={totals.games} format={formatCount} delay={120} /></dd>
                     </div>
                   </dl>
                   <p className="wrapped__combat">
-                    <span>KDA del grupo <b className="mono">{kdaRatio(totals.kills, totals.deaths, totals.assists)}</b></span>
+                    <span>KDA del grupo <b className="mono"><AnimatedNumber value={kdaValue(totals.kills, totals.deaths, totals.assists)} format={formatOneDecimal} delay={180} /></b></span>
                     <span className="wrapped__combat-sep" aria-hidden="true">·</span>
-                    <span>K / D / A <b className="mono">{formatCount(totals.kills)} / {formatCount(totals.deaths)} / {formatCount(totals.assists)}</b></span>
+                    <span>
+                      K / D / A <b className="mono">
+                        <AnimatedNumber value={totals.kills} format={formatCount} delay={210} />
+                        {" / "}
+                        <AnimatedNumber value={totals.deaths} format={formatCount} delay={240} />
+                        {" / "}
+                        <AnimatedNumber value={totals.assists} format={formatCount} delay={270} />
+                      </b>
+                    </span>
                     <span className="wrapped__combat-sep" aria-hidden="true">·</span>
-                    <span>Duración media <b className="mono">{formatAverageDuration(totals.durationSeconds, totals.games)}</b></span>
+                    <span>Duración media <b className="mono">
+                      {totals.games > 0
+                        ? <AnimatedNumber value={totals.durationSeconds / totals.games} format={formatLongDuration} delay={300} />
+                        : "—"}
+                    </b></span>
                   </p>
                 </div>
                 <section className="wrapped__rhythm" aria-label="Ritmo del año">
@@ -253,26 +385,42 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
                       <dt>Mes más intenso</dt>
                       <dd>
                         {peakMonth}
-                        {time.peakMonth ? <small className="mono"> · {formatCount(time.peakMonth.games)} p</small> : null}
+                        {time.peakMonth ? <small className="mono"> · <AnimatedNumber value={time.peakMonth.games} format={formatCount} delay={340} /> p</small> : null}
                       </dd>
                     </div>
                     <div>
                       <dt>Día más jugado</dt>
                       <dd>
                         {peakWeekday}
-                        {time.peakWeekday ? <small className="mono"> · {formatCount(time.peakWeekday.games)} p</small> : null}
+                        {time.peakWeekday ? <small className="mono"> · <AnimatedNumber value={time.peakWeekday.games} format={formatCount} delay={370} /> p</small> : null}
                       </dd>
                     </div>
                     <div>
                       <dt>Hora pico</dt>
                       <dd>
                         <span className="mono">{peakHour}</span>
-                        {time.peakHour ? <small className="mono"> · {formatCount(time.peakHour.games)} p</small> : null}
+                        {time.peakHour ? <small className="mono"> · <AnimatedNumber value={time.peakHour.games} format={formatCount} delay={400} /> p</small> : null}
                       </dd>
                     </div>
                     <div>
                       <dt>Partida más larga</dt>
-                      <dd className="mono">{formatLongDuration(totals.longestDurationSeconds)}</dd>
+                      <dd className="mono">
+                        {longestHref ? (
+                          <a
+                            className="wrapped__link"
+                            href={longestHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Partida más larga de 2026 · Abrir en League of Graphs"
+                            aria-label={`Partida más larga de 2026: ${formatLongDuration(totals.longestDurationSeconds)}. Abrir en League of Graphs`}
+                          >
+                            <AnimatedNumber value={totals.longestDurationSeconds} format={formatLongDuration} delay={430} />
+                            <ExternalIcon size={11} />
+                          </a>
+                        ) : (
+                          <AnimatedNumber value={totals.longestDurationSeconds} format={formatLongDuration} delay={430} />
+                        )}
+                      </dd>
                     </div>
                   </dl>
                 </section>

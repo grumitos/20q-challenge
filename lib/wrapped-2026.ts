@@ -2,6 +2,7 @@ import {
   wilsonLowerBound,
   type PlayerRole,
   type Wrapped2026,
+  type WrappedBestGame,
   type WrappedChampion,
   type WrappedPlayer,
 } from "./leaderboard.ts";
@@ -28,7 +29,7 @@ export const WRAPPED_BEST_CHAMPION_MIN_GAMES = 5;
  */
 export const WRAPPED_TOTALS_QUERY = `
   WITH matches AS (
-    SELECT duration_seconds
+    SELECT match_id, duration_seconds
     FROM ranked_matches
     WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
   ),
@@ -41,6 +42,7 @@ export const WRAPPED_TOTALS_QUERY = `
     (SELECT COUNT(*) FROM matches) AS games,
     (SELECT COALESCE(SUM(duration_seconds), 0) FROM matches) AS duration_seconds,
     (SELECT COALESCE(MAX(duration_seconds), 0) FROM matches) AS longest_duration_seconds,
+    (SELECT match_id FROM matches ORDER BY duration_seconds DESC, match_id ASC LIMIT 1) AS longest_match_id,
     (SELECT COALESCE(SUM(kills), 0) FROM stats) AS kills,
     (SELECT COALESCE(SUM(deaths), 0) FROM stats) AS deaths,
     (SELECT COALESCE(SUM(assists), 0) FROM stats) AS assists`;
@@ -112,10 +114,27 @@ export const WRAPPED_PLAYER_STREAK_QUERY = `
   )
   GROUP BY player_id`;
 
+/** Each player's best game of the year, picked by the query's window function. */
+export const WRAPPED_PLAYER_BEST_GAME_QUERY = `
+  WITH year_stats AS (
+    SELECT player_id, match_id, champion_id, champion_name,
+           kills, deaths, assists, won, game_start_timestamp,
+           ROW_NUMBER() OVER (
+             PARTITION BY player_id
+             ORDER BY kills DESC, deaths ASC, won DESC, game_start_timestamp DESC, match_id DESC
+           ) AS game_rank
+    FROM player_match_stats
+    WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  )
+  SELECT player_id, match_id, champion_id, champion_name, kills, deaths, assists, won
+  FROM year_stats
+  WHERE game_rank = 1`;
+
 export type WrappedTotalsRow = {
   games: number;
   duration_seconds: number;
   longest_duration_seconds: number;
+  longest_match_id: string | null;
   kills: number;
   deaths: number;
   assists: number;
@@ -144,6 +163,17 @@ export type WrappedPlayerRoleRow = {
 export type WrappedStreakRow = {
   player_id: string;
   best_win_streak: number;
+};
+
+export type WrappedBestGameRow = {
+  player_id: string;
+  match_id: string;
+  champion_id: string;
+  champion_name: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  won: number;
 };
 
 export type WrappedChampionRow = {
@@ -204,6 +234,7 @@ export function foldWrapped2026(input: {
   roles: readonly WrappedPlayerRoleRow[];
   champions: readonly WrappedChampionRow[];
   streaks: readonly WrappedStreakRow[];
+  bestGames: readonly WrappedBestGameRow[];
 }): Wrapped2026 {
   const players = new Map<string, WrappedPlayer>();
   const playerChampions = new Map<string, Map<string, WrappedChampion>>();
@@ -227,6 +258,7 @@ export function foldWrapped2026(input: {
         worst: null,
         championPool: 0,
         bestKills: 0,
+        bestGame: null,
         tenKillGames: 0,
         cleanGames: 0,
         bestWinStreak: 0,
@@ -304,6 +336,21 @@ export function foldWrapped2026(input: {
     player.bestWinStreak = Math.max(player.bestWinStreak, Number(row.best_win_streak) || 0);
   }
 
+  for (const row of input.bestGames) {
+    const player = playerFor(row.player_id);
+    const bestGame: WrappedBestGame = {
+      matchId: row.match_id,
+      championId: row.champion_id,
+      championName: row.champion_name || row.champion_id,
+      kills: Number(row.kills) || 0,
+      deaths: Number(row.deaths) || 0,
+      assists: Number(row.assists) || 0,
+      won: Number(row.won) === 1,
+    };
+    player.bestGame = bestGame;
+    player.bestKills = Math.max(player.bestKills, bestGame.kills);
+  }
+
   let peakMonth: BucketPeak | null = null;
   let peakWeekday: BucketPeak | null = null;
   let peakHour: BucketPeak | null = null;
@@ -337,6 +384,7 @@ export function foldWrapped2026(input: {
       games: Number(input.totals.games) || 0,
       durationSeconds: Number(input.totals.duration_seconds) || 0,
       longestDurationSeconds: Number(input.totals.longest_duration_seconds) || 0,
+      longestMatchId: input.totals.longest_match_id ?? null,
       kills: Number(input.totals.kills) || 0,
       deaths: Number(input.totals.deaths) || 0,
       assists: Number(input.totals.assists) || 0,

@@ -1015,8 +1015,9 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped-overlay {
   position: fixed; inset: 0; z-index: 72;
   background: #0a0907;
-  animation: fade-in .45s var(--ease);
 }
+.wrapped-overlay[data-state="open"] { animation: wrapped-overlay-in .34s var(--ease); }
+.wrapped-overlay[data-state="closed"] { animation: wrapped-overlay-out .22s var(--ease-soft); }
 .wrapped-dialog {
   position: fixed; inset: 0; z-index: 73;
   overflow-y: auto; overscroll-behavior: contain;
@@ -1027,8 +1028,9 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
     var(--bg);
   background-size: auto, 9px 9px, auto;
   outline: none;
-  animation: fade-in .45s var(--ease);
 }
+.wrapped-dialog[data-state="open"] { animation: wrapped-view-in .42s var(--ease); }
+.wrapped-dialog[data-state="closed"] { animation: wrapped-view-out .22s var(--ease-soft); }
 .wrapped__bar {
   position: sticky; top: 0; z-index: 5;
   border-bottom: 1px solid var(--line-soft);
@@ -1256,6 +1258,43 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped__champ-top small { color: var(--text-3); font-size: 10px; line-height: 1.2; white-space: nowrap; }
 .wrapped__champ-label { color: var(--text-3); font-size: 10px; line-height: 1.2; white-space: nowrap; }
 
+/* The view arrives in beats: hero, panels, then each card a step after the last,
+   while the bars fill from the left and the cover art settles into place. */
+.wrapped-dialog[data-state="open"] .wrapped__hero { animation: wrapped-rise .55s var(--ease) 40ms both; }
+.wrapped-dialog[data-state="open"] .wrapped__hero-art { animation: wrapped-art-in 1.1s var(--ease) both; }
+.wrapped-dialog[data-state="open"] .wrapped__meta { animation: wrapped-rise .55s var(--ease) 110ms both; }
+.wrapped-dialog[data-state="open"] .wrapped__players > .section-label { animation: wrapped-rise .5s var(--ease) 150ms both; }
+.wrapped-dialog[data-state="open"] .wrapped__player {
+  animation: wrapped-rise .55s var(--ease) both;
+  animation-delay: calc(160ms + var(--wrapped-order, 0) * 40ms);
+}
+.wrapped-dialog[data-state="open"] :is(.wr-track__season, .role-list__bar i) {
+  transform-origin: left center;
+  animation: wrapped-bar-fill .9s var(--ease) 140ms both;
+}
+.wrapped-dialog[data-state="open"] .wrapped__volume i {
+  transform-origin: left center;
+  animation: wrapped-bar-fill .85s var(--ease) both;
+  animation-delay: calc(200ms + var(--wrapped-order, 0) * 40ms);
+}
+/* A climbing figure keeps the settled text's width in its own cell, so the
+   digits growing to the right never nudge the row around them. */
+.countup { display: inline-grid; align-items: baseline; vertical-align: baseline; font-variant-numeric: tabular-nums; }
+.countup > :is(.countup__ghost, .countup__live) { grid-area: 1 / 1; }
+.countup__ghost { visibility: hidden; }
+.countup__live { font-variant-numeric: tabular-nums; }
+/* The best-game and longest-game figures open the match on League of Graphs. */
+.wrapped__link {
+  display: inline-flex; align-items: center; gap: 3px;
+  color: inherit; text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 2px;
+  transition: color var(--fast) ease, text-decoration-color var(--fast) ease;
+}
+.wrapped__link:hover { color: var(--text); text-decoration-color: currentColor; }
+.wrapped__link svg { flex: none; opacity: .68; transition: transform var(--fast) var(--ease), opacity var(--fast) ease; }
+.wrapped__link:hover svg { opacity: 1; transform: translate(1px, -1px); }
+
 /* ── Footer ─────────────────────────────── */
 /* The last beat of the page's rhythm: no rule, the disclaimer on the left and
    the legal links on the right, on the disclaimer's first line. */
@@ -1395,6 +1434,13 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .swap-in :is(.wr-track i, .role-list__bar i) { transform-origin: left center; animation: bar-fill var(--fill) var(--ease); }
 @keyframes view-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes bar-fill { from { transform: scaleX(0); } }
+@keyframes wrapped-overlay-in { from { opacity: 0; } }
+@keyframes wrapped-overlay-out { to { opacity: 0; } }
+@keyframes wrapped-view-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes wrapped-view-out { to { opacity: 0; transform: translateY(8px); } }
+@keyframes wrapped-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes wrapped-art-in { from { opacity: 0; transform: scale(1.04); } }
+@keyframes wrapped-bar-fill { from { transform: scaleX(0); } }
 @keyframes sk-sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @keyframes pulse {
@@ -1691,4 +1737,8 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   /* A switched view and the revealed pairs are simply there. Same selectors as
      the rules they cancel, so they win on source position. */
   .swap-in, .swap-in :is(.wr-track i, .role-list__bar i), .board--duos.is-expanded .drow.is-extra { animation: none; }
+  /* The wrapped is simply there too, bars full and figures settled. */
+  .wrapped-overlay, .wrapped-dialog, .wrapped__hero, .wrapped__hero-art, .wrapped__meta,
+  .wrapped__players > .section-label, .wrapped__player,
+  .wrapped-dialog :is(.wr-track__season, .role-list__bar i, .wrapped__volume i) { animation: none !important; }
 }

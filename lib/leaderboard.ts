@@ -256,6 +256,17 @@ export type WrappedChampion = {
   wins: number;
 };
 
+/** The single game behind a player's best-kills line, linked to League of Graphs. */
+export type WrappedBestGame = {
+  matchId: string;
+  championId: string;
+  championName: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  won: boolean;
+};
+
 export type WrappedPlayer = {
   playerId: string;
   games: number;
@@ -270,6 +281,7 @@ export type WrappedPlayer = {
   worst: WrappedChampion | null;
   championPool: number;
   bestKills: number;
+  bestGame: WrappedBestGame | null;
   tenKillGames: number;
   cleanGames: number;
   bestWinStreak: number;
@@ -282,6 +294,7 @@ export type Wrapped2026 = {
     games: number;
     durationSeconds: number;
     longestDurationSeconds: number;
+    longestMatchId: string | null;
     kills: number;
     deaths: number;
     assists: number;
@@ -761,6 +774,17 @@ function isWrappedPeak(value: unknown, key: "month" | "weekday" | "hour", min: n
     isWrappedCount(value.games);
 }
 
+function isWrappedBestGame(value: unknown): value is WrappedBestGame {
+  return isRecord(value) &&
+    typeof value.matchId === "string" &&
+    typeof value.championId === "string" &&
+    typeof value.championName === "string" &&
+    isWrappedCount(value.kills) &&
+    isWrappedCount(value.deaths) &&
+    isWrappedCount(value.assists) &&
+    typeof value.won === "boolean";
+}
+
 function isWrappedPlayer(value: unknown): value is WrappedPlayer {
   return isRecord(value) &&
     typeof value.playerId === "string" &&
@@ -776,6 +800,7 @@ function isWrappedPlayer(value: unknown): value is WrappedPlayer {
     (value.worst === null || isWrappedChampion(value.worst)) &&
     isWrappedCount(value.championPool) &&
     isWrappedCount(value.bestKills) &&
+    (value.bestGame === null || isWrappedBestGame(value.bestGame)) &&
     isWrappedCount(value.tenKillGames) &&
     isWrappedCount(value.cleanGames) &&
     isWrappedCount(value.bestWinStreak);
@@ -788,6 +813,7 @@ function isWrapped2026(value: unknown): value is Wrapped2026 {
     isWrappedCount(value.totals.games) &&
     isWrappedCount(value.totals.durationSeconds) &&
     isWrappedCount(value.totals.longestDurationSeconds) &&
+    (value.totals.longestMatchId === null || typeof value.totals.longestMatchId === "string") &&
     isWrappedCount(value.totals.kills) &&
     isWrappedCount(value.totals.deaths) &&
     isWrappedCount(value.totals.assists) &&

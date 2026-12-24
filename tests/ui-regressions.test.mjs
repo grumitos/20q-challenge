@@ -627,3 +627,36 @@ test("opens Wrapped as its own full-screen dialog like Los Juegos de Gaspi", asy
   assert.match(css, /\.wrapped-dialog \{[^}]*position: fixed; inset: 0;[^}]*overflow-y: auto;/);
   assert.match(css, /\.wrapped__bar \{\s*position: sticky; top: 0;/);
 });
+
+test("links the Wrapped's best games to League of Graphs and animates its entrance, counters and bars", async () => {
+  const { wrapped, css } = await sources();
+  // Each player's best-kills game and the year's longest game open their match
+  // on League of Graphs, while the figure counts up to the same value.
+  assert.match(wrapped, /matchDetailsUrl\(bestGame\.matchId\)/);
+  assert.match(wrapped, /matchDetailsUrl\(totals\.longestMatchId\)/);
+  assert.match(wrapped, /<a\s+className="wrapped__link"\s+href=\{bestGameHref\}/);
+  assert.match(wrapped, /<AnimatedNumber value=\{bestGame\.kills\} format=\{formatKills\}/);
+  assert.match(wrapped, /<AnimatedNumber value=\{totals\.longestDurationSeconds\} format=\{formatLongDuration\}/);
+  assert.match(wrapped, /Abrir en League of Graphs/);
+  // The dialog and its backdrop enter and leave with a transition, and the
+  // content arrives in beats while the bars fill from the left.
+  assert.match(css, /\.wrapped-overlay\[data-state="open"\] \{ animation: wrapped-overlay-in/);
+  assert.match(css, /\.wrapped-overlay\[data-state="closed"\] \{ animation: wrapped-overlay-out/);
+  assert.match(css, /\.wrapped-dialog\[data-state="open"\] \{ animation: wrapped-view-in/);
+  assert.match(css, /\.wrapped-dialog\[data-state="closed"\] \{ animation: wrapped-view-out/);
+  assert.match(css, /@keyframes wrapped-view-in \{/);
+  assert.match(css, /@keyframes wrapped-view-out \{/);
+  assert.match(css, /\.wrapped-dialog\[data-state="open"\] \.wrapped__player \{/);
+  assert.match(css, /\.wrapped-dialog\[data-state="open"\] \.wrapped__volume i \{[^}]*animation: wrapped-bar-fill/);
+  assert.match(css, /\.wrapped-dialog\[data-state="open"\] :is\(\.wr-track__season, \.role-list__bar i\) \{[^}]*animation: wrapped-bar-fill/);
+  // Counters climb from zero with reduced-motion respected in JS, keep the
+  // settled width in an overlapping ghost cell and expose the final figure.
+  assert.match(wrapped, /function AnimatedNumber\(/);
+  assert.match(wrapped, /prefers-reduced-motion: reduce/);
+  assert.match(css, /\.countup \{[^}]*display: inline-grid;[^}]*\}/);
+  assert.match(css, /\.countup > :is\(\.countup__ghost, \.countup__live\) \{ grid-area: 1 \/ 1; \}/);
+  assert.match(css, /\.countup__ghost \{ visibility: hidden; \}/);
+  assert.match(css, /\.wrapped__link:hover svg \{/);
+  // Reduced motion shows the view settled, without delayed entrances or bars.
+  assert.match(css, /\.wrapped-overlay, \.wrapped-dialog, \.wrapped__hero,[\s\S]*animation: none !important;/);
+});
