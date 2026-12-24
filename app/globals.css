@@ -410,7 +410,7 @@ html.is-invaded .pcard__splash { --splash-rest: grayscale(0) sepia(.35) saturate
 .place-chip {
   --medal: var(--medal-1);
   position: absolute; left: 16px; top: 14px;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
   min-width: 28px; height: 28px; padding: 0 9px;
   border: 1px solid color-mix(in srgb, var(--medal) 45%, transparent);
   border-radius: var(--r-chip);
@@ -761,6 +761,18 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 }
 .mline.is-live { isolation: isolate; }
 .mline.is-live .mline__icon { box-shadow: 0 0 0 1.5px rgb(255 92 104 / 70%); animation: live-ring 2.8s ease-in-out infinite; }
+/* Inside a podium card only the live section carries the red edge. It is an
+   inset shadow so the edge can bend with the card when the section reaches a
+   rounded corner. */
+.pcard .mline.is-live::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  box-shadow: inset 2px 0 0 var(--live);
+  animation: live-glow 2.8s ease-in-out infinite;
+}
+/* On the podium's live line both teams sit under its figures, spanning the
+   body's columns; the rows keep the detail's slots and rings. */
+.mline .mline__roster { grid-column: 1 / -1; margin-top: 8px; overflow: visible; }
+.mline.has-roster .mline__icon { align-self: flex-start; }
 
 /* Papipu's curfew, after the respawn overlay from before the redesign: the
    clock takes the card, or the row's figures, and what lies under it goes grey,
@@ -809,12 +821,14 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .srow__main { position: relative; align-items: center; min-height: 68px; padding-inline: 20px; cursor: pointer; }
 .srow:is(.is-pending, .is-dead) .srow__main { cursor: default; }
 /* A game in progress: a red edge on the row that slowly brightens and fades,
-   and a red ring on the player's photo. */
+   and a red ring on the player's photo. The inset shadow lets the edge bend
+   along the board's rounded corner instead of being cut off there. */
 .srow.is-live .srow__main::before {
-  content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px;
-  border-radius: 0 2px 2px 0; background: var(--live);
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 2px 0 0 var(--live);
   animation: live-glow 2.8s ease-in-out infinite;
 }
+.srow:last-child.is-live:not(.is-open) .srow__main::before { border-bottom-left-radius: calc(var(--r-card) - 1px); }
 .srow.is-live .srow__avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgb(255 92 104 / 75%); }
 /* On curfew the clock lies centred over the whole row, the player included,
    and everything under it goes grey, dim and soft, so the clock reads alone. */
@@ -989,6 +1003,187 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .drow__adjusted { text-align: right; font-size: 14px; font-weight: 500; }
 .col-adjusted { text-align: right; }
 .duos__more { display: none; width: 100%; margin-top: 12px; }
+
+/* ── Wrapped 2026 ───────────────────────────────────────────── */
+/* The annual recap is a cover, two meta panels and a roster in three tiers:
+   the leader across the width, second and third as half-width cards, and the
+   rest in thirds. All inside the board's frame, on the same graphite and
+   medal inks as the podium. */
+.wrapped__hero {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 28px 22px;
+  border-bottom: 1px solid var(--line-soft);
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(ellipse 64% 120% at 86% 0%, color-mix(in srgb, var(--gold) 17%, transparent), transparent 72%),
+    radial-gradient(circle, color-mix(in srgb, var(--dot) 78%, transparent) 1px, transparent 1.4px);
+  background-size: auto, 9px 9px;
+  text-shadow: 0 0 4px var(--surface), 0 0 1.5px var(--surface);
+}
+.wrapped__hero-art {
+  position: absolute; inset: 0 0 0 auto;
+  width: 58%; height: 100%;
+  object-fit: cover; object-position: 50% 22%;
+  filter: saturate(.82) brightness(.56);
+  -webkit-mask-image: linear-gradient(to left, #000 18%, rgb(0 0 0 / 76%) 52%, transparent 94%);
+  mask-image: linear-gradient(to left, #000 18%, rgb(0 0 0 / 76%) 52%, transparent 94%);
+  pointer-events: none;
+}
+.wrapped__hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 82%, transparent) 40%, transparent 72%),
+    linear-gradient(0deg, color-mix(in srgb, var(--surface) 86%, transparent), transparent 45%);
+}
+.wrapped__hero-lead, .wrapped__rhythm { position: relative; z-index: 1; }
+.wrapped__kicker {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  color: var(--text-3); font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+}
+.wrapped__kicker span {
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--gold) 42%, transparent);
+  border-radius: 5px; color: var(--gold); font-size: 11px; font-weight: 600; letter-spacing: .08em;
+}
+.wrapped__hero-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px clamp(28px, 5vw, 64px); margin: 12px 0 0; }
+.wrapped__hero-stats dt { color: var(--text-3); font-size: 12px; }
+.wrapped__hero-stats dd {
+  margin: 2px 0 0; color: var(--text);
+  font-size: clamp(34px, 4.2vw, 52px); font-weight: 500; line-height: .98; letter-spacing: -.03em; white-space: nowrap;
+}
+.wrapped__hero-stats dd small { margin-left: 2px; color: var(--text-2); font-size: .4em; font-weight: 400; letter-spacing: 0; }
+.wrapped__combat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 12px 0 0; color: var(--text-3); font-size: 12px; }
+.wrapped__combat b { color: var(--text-2); font-size: 13px; font-weight: 500; }
+.wrapped__combat-sep { color: var(--text-4); }
+.wrapped__rhythm { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.wrapped__rhythm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 24px; margin: 10px 0 0; }
+.wrapped__rhythm-grid dt { color: var(--text-3); font-size: 12px; }
+.wrapped__rhythm-grid dd { margin: 3px 0 0; font-size: 14px; font-weight: 500; line-height: 1.3; }
+.wrapped__rhythm-grid dd small { color: var(--text-3); font-size: 12px; font-weight: 400; }
+
+.wrapped__meta {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px 36px;
+  padding: 22px 24px 24px; border-bottom: 1px solid var(--line-soft); background: var(--surface);
+}
+.wrapped__panel {
+  --halo: var(--inset);
+  min-width: 0; padding: 16px 18px 18px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background-color: var(--inset);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--dot) 70%, transparent) 1px, transparent 1.4px);
+  background-size: 9px 9px;
+  text-shadow: 0 0 4px var(--halo), 0 0 1.5px var(--halo);
+}
+.wrapped__panel .section-label { min-height: 24px; }
+.wrapped__panel :is(.champ-list, .role-list) { margin-top: 10px; }
+
+.wrapped__players { padding: 22px 24px 26px; background: var(--surface); }
+.wrapped__players > .section-label { min-height: 28px; }
+.wrapped__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.wrapped__player {
+  --halo: var(--surface);
+  --wrapped-medal: var(--line-strong);
+  position: relative;
+  grid-column: span 2;
+  display: flex; flex-direction: column; gap: 10px;
+  min-width: 0; padding: 15px 16px 16px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: color-mix(in srgb, var(--inset) 72%, transparent);
+  overflow: hidden;
+  text-shadow: 0 0 4px var(--halo), 0 0 1.5px var(--halo);
+  transition: border-color var(--fast) ease, background-color var(--fast) ease;
+}
+.wrapped__player:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--raised) 48%, transparent); }
+.wrapped__player.is-podium {
+  grid-column: span 3; padding: 17px 18px 18px;
+  border-color: color-mix(in srgb, var(--wrapped-medal) 28%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--wrapped-medal) 7%, var(--surface)), var(--surface) 55%);
+}
+.wrapped__player.is-podium.place-2 { --wrapped-medal: var(--medal-2); }
+.wrapped__player.is-podium.place-3 { --wrapped-medal: var(--medal-3); }
+.wrapped__player.is-podium:hover {
+  border-color: color-mix(in srgb, var(--wrapped-medal) 44%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--wrapped-medal) 9%, var(--surface)), var(--surface) 55%);
+}
+.wrapped__player.is-lead {
+  --wrapped-medal: var(--medal-1);
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "head head" "volume volume" "stats champs";
+  align-items: center; gap: 12px 24px;
+  padding: 20px 22px;
+  border-color: color-mix(in srgb, var(--gold) 38%, transparent);
+  background:
+    radial-gradient(ellipse 52% 130% at 92% 15%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%),
+    var(--surface);
+}
+.wrapped__player.is-lead:hover { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+.wrapped__player-art {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: 46%; height: 100%;
+  object-fit: cover; object-position: 50% 24%;
+  filter: saturate(.82) brightness(.56);
+  -webkit-mask-image: linear-gradient(to left, #000 12%, rgb(0 0 0 / 68%) 52%, transparent 96%);
+  mask-image: linear-gradient(to left, #000 12%, rgb(0 0 0 / 68%) 52%, transparent 96%);
+  pointer-events: none;
+}
+.wrapped__player.is-lead::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 78%, transparent) 48%, color-mix(in srgb, var(--surface) 36%, transparent) 78%, color-mix(in srgb, var(--surface) 22%, transparent) 100%);
+}
+.wrapped__player.is-lead > :not(.wrapped__player-art) { position: relative; z-index: 1; }
+.wrapped__player-head { grid-area: head; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wrapped__place {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 28px; height: 24px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 7px;
+  color: var(--text-3); font-size: 12px; font-weight: 600;
+}
+.wrapped__player.is-lead .wrapped__place, .wrapped__player.is-podium .wrapped__place {
+  border-color: color-mix(in srgb, var(--wrapped-medal) 50%, transparent);
+  color: var(--wrapped-medal);
+}
+.wrapped__avatar { border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.wrapped__player.is-lead .wrapped__avatar { border-radius: 14px; }
+.wrapped__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; margin: 0; }
+.wrapped__who strong { font-size: 14px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrapped__who small { color: var(--text-3); font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrapped__player.is-lead .wrapped__who strong { font-size: 18px; }
+.wrapped__player.is-podium .wrapped__who strong { font-size: 16px; }
+.wrapped__time { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin-left: auto; }
+.wrapped__time-label { color: var(--text-3); font-size: 11px; white-space: nowrap; }
+.wrapped__player.is-lead .wrapped__time-label { color: var(--text-2); }
+.wrapped__player.is-lead .wrapped__time b { text-shadow: 0 1px 10px var(--surface), 0 0 2px var(--surface); }
+.wrapped__time b { color: var(--text); font-size: 21px; font-weight: 500; line-height: 1.1; letter-spacing: -.02em; white-space: nowrap; }
+.wrapped__time b small { color: var(--text-3); font-size: 12px; font-weight: 400; }
+.wrapped__player.is-lead .wrapped__time b { font-size: clamp(30px, 3.4vw, 42px); }
+.wrapped__player.is-podium .wrapped__time b { font-size: 26px; }
+.wrapped__player:not(.is-lead):not(.is-podium) .wrapped__time-label { display: none; }
+.wrapped__volume { grid-area: volume; display: block; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.wrapped__volume i { display: block; height: 100%; border-radius: 2px; background: color-mix(in srgb, var(--wrapped-medal) 65%, #6b6d76); }
+.wrapped__player-stats { grid-area: stats; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; }
+.wrapped__player-stats > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wrapped__player-stats dt { color: var(--text-3); font-size: 11px; }
+.wrapped__player-stats dd { margin: 0; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.wrapped__player.is-lead .wrapped__player-stats { padding-top: 2px; }
+.wrapped__player.is-lead .wrapped__player-stats dd { font-size: 16px; }
+.wrapped__player.is-podium .wrapped__player-stats dd { font-size: 15px; }
+.wrapped__champs { grid-area: champs; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+.wrapped__player.is-lead .wrapped__champs { justify-content: flex-end; }
+.wrapped__champ {
+  display: inline-flex; align-items: center; gap: 8px;
+  max-width: 100%; min-width: 0;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+.wrapped__champ .portrait { border-radius: 6px; }
+.wrapped__champ-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wrapped__champ-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.wrapped__champ-top b { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.wrapped__champ-top small { color: var(--text-3); font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.wrapped__champ-label { color: var(--text-3); font-size: 11px; line-height: 1.2; white-space: nowrap; }
 
 /* ── Footer ─────────────────────────────── */
 /* The last beat of the page's rhythm: no rule, the disclaimer on the left and
@@ -1190,7 +1385,12 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 @container pcard (min-width: 640px) {
   .pcard.place-1 .pcard__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
   .pcard.place-1 .pcard__art { grid-column: 1 / -1; }
-  .pcard.place-1 .pcard__main { padding-bottom: 14px; border-right: 1px solid var(--line); }
+  /* The wide leader's main column flows to the card's foot, so its live section
+     reaches the bottom-left corner and the edge follows the card's curve. */
+  .pcard.place-1 .pcard__main { display: flex; flex-direction: column; padding-bottom: 0; border-right: 1px solid var(--line); }
+  .pcard.place-1 .pcard__main > .mline { padding-bottom: 26px; }
+  .pcard.place-1 .pcard__main > .mline.is-live { flex: 1; }
+  .pcard.place-1 .mline.is-live::after { border-bottom-left-radius: calc(var(--r-card) - 1px); }
   .pcard.place-1 .pcard__main > .stitch:last-child { display: none; }
 }
 
@@ -1201,7 +1401,6 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 @media (max-width: 959px) {
   .srow-grid { grid-template-columns: 26px minmax(0, 1fr) 112px minmax(84px, .7fr) 54px auto 20px; column-gap: 12px; }
   .board__head, .srow__main { padding-inline: 14px; }
-  .srow__place .delta { display: none; }
   .srow__tag, .srow__meta-sep { display: none; }
   .srow__emblem { width: 32px; height: 32px; margin: -3px; }
   .srow__rank { gap: 8px; }
@@ -1212,6 +1411,9 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   .srow__champs .portrait { width: 28px; height: 28px; }
   .detail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; padding: 16px 16px 22px; }
   .drow-grid { grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 10px; }
+  .wrapped__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wrapped__player, .wrapped__player.is-podium { grid-column: span 1; }
+  .wrapped__player.is-lead { grid-column: 1 / -1; }
   .drow__main { padding: 12px 14px 12px 12px; row-gap: 10px; }
   .drow__games, .drow__record, .drow__adjusted { display: none; }
   .drow__mobile-meta { display: block; color: var(--text-3); font-size: 12px; }
@@ -1255,8 +1457,10 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
      the bar never crowds them against the brand. */
   .topbar.has-live .topbar__nav { display: none; }
   .topbar.has-live .topbar__live { margin-left: auto; }
-  /* Compact rows: two lines per player, the table heading goes away. */
+  /* Compact rows: two lines per player, the table heading goes away, so the
+     first row meets the board's top-left curve too. */
   .board__head { display: none; }
+  .srow:first-child.is-live .srow__main::before { border-top-left-radius: calc(var(--r-card) - 1px); }
   .srow-grid { grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 12px; }
   .srow__main { padding: 14px 12px; min-height: 0; }
   .srow__place { grid-column: 1; grid-row: 1; }
@@ -1286,6 +1490,32 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   .gaspi-metal.metal-fx-root { margin-left: 0; border-radius: 12px; }
   .gaspi-mark { font-size: 22px; }
   .podium__grid { grid-template-columns: 1fr; gap: 12px; }
+  .wrapped__hero { padding: 18px 16px 16px; }
+  .wrapped__hero-art {
+    width: 100%; object-position: 50% 18%;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 82%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 82%);
+  }
+  .wrapped__hero::after {
+    background:
+      linear-gradient(90deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 74%, transparent) 48%, transparent 100%),
+      linear-gradient(0deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 68%, transparent) 34%, transparent 62%);
+  }
+  .wrapped__rhythm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .wrapped__meta { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
+  .wrapped__players { padding: 16px; }
+  .wrapped__grid { grid-template-columns: 1fr; }
+  .wrapped__player, .wrapped__player.is-podium { grid-column: auto; }
+  .wrapped__player.is-lead {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+    grid-template-areas: "head" "volume" "stats" "champs";
+    gap: 10px; padding: 18px 16px;
+  }
+  .wrapped__player.is-lead .wrapped__champs { justify-content: flex-start; }
+  .wrapped__player.is-lead .wrapped__player-head { gap: 8px; }
+  .wrapped__player.is-lead .wrapped__time-label { display: none; }
+  .wrapped__player.is-lead .wrapped__time b { font-size: 28px; }
   .pcard.place-2 .pcard__art, .pcard.place-3 .pcard__art { height: 72px; }
   .pcard.place-2 .place-chip, .pcard.place-3 .place-chip { top: 12px; min-width: 26px; height: 26px; padding-inline: 8px; }
   .pcard.place-2 .pcard__identity, .pcard.place-3 .pcard__identity { margin-top: -22px; }
@@ -1335,6 +1565,29 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 
 @media (max-width: 359px) {
   .brand__name { display: none; }
+  /* Too narrow for the labels beside five 28px slots in the live body's column:
+     the roster takes the line's whole content width, past the icon and chevron. */
+  .mline .mline__roster { margin-left: -42px; margin-right: -26px; }
+  .wrapped__hero { padding-inline: 13px; }
+  .wrapped__meta { padding: 10px; }
+  .wrapped__players { padding: 14px 12px 16px; }
+  .wrapped__panel { padding: 12px 10px 14px; }
+  .wrapped__panel .champ-row { gap: 9px; }
+  .wrapped__panel .champ-row__name { width: 70px; }
+  .wrapped__panel .role-list li { gap: 7px; }
+  .wrapped__panel .role-list__name { width: 50px; }
+  .wrapped__panel .role-list__value { width: 66px; gap: 5px; }
+  .wrapped__player.is-lead { gap: 10px 8px; padding: 16px 14px; }
+  .wrapped__player.is-lead .wrapped__player-head { gap: 8px; }
+  .wrapped__player.is-lead .wrapped__avatar { width: 44px !important; height: 44px !important; border-radius: 12px; }
+  .wrapped__player.is-lead .wrapped__who strong { font-size: 16px; }
+  .wrapped__player.is-lead .wrapped__time-label,
+  .wrapped__player.is-podium .wrapped__time-label { display: none; }
+  .wrapped__player.is-lead .wrapped__time b { font-size: 24px; }
+  .wrapped__player.is-podium .wrapped__time b { font-size: 24px; }
+  .wrapped__player:not(.is-lead) { padding: 13px 14px 14px; }
+  .wrapped__player:not(.is-lead) .wrapped__player-head { gap: 8px; }
+  .wrapped__player:not(.is-lead) .wrapped__who strong { font-size: 13px; }
   /* The compact summary's dúo line keeps to one row: the name stays, its game count goes. */
   .pcard:is(.place-2, .place-3) .summary__duo small { display: none; }
 }

@@ -16,6 +16,7 @@ import { GASPI_TITLE, GaspiDialog, playHelicopter } from "../components/leaderbo
 import { Podium } from "../components/leaderboard/podium";
 import { Standings } from "../components/leaderboard/standings";
 import { TopBar } from "../components/leaderboard/top-bar";
+import { Wrapped } from "../components/leaderboard/wrapped";
 
 const LEADERBOARD_STORAGE_KEY = "20q-leaderboard-payload-v1";
 const LEADERBOARD_REFRESH_MS = 60_000;
@@ -280,6 +281,9 @@ export default function Home() {
                 <Podium standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 <Standings standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 {payload?.data.duos?.length ? <Duos duos={payload.data.duos} players={standings} version={version} /> : null}
+                {payload?.data.wrapped && payload.data.wrapped.totals.games > 0 ? (
+                  <Wrapped wrapped={payload.data.wrapped} standings={standings} version={version} />
+                ) : null}
               </>
             )}
           </main>

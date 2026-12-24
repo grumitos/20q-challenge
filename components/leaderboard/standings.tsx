@@ -4,7 +4,6 @@ import {
   isRemakeMatch,
   orderMatchRoster,
   type PlayerSnapshot,
-  type RosterSlot,
 } from "../../lib/leaderboard";
 import { DURATION, EASE, ENTRANCE } from "../../lib/motion";
 import {
@@ -12,7 +11,6 @@ import {
   bestChampionViews,
   byWinRate,
   championDisplayName,
-  championIconUrl,
   formatAge,
   formatDuration,
   formatLpChange,
@@ -42,6 +40,7 @@ import {
   RankEmblem,
   RespawnClock,
   RoleList,
+  RosterRow,
   Segmented,
   WINRATE_BAR_HINT,
   tierClass,
@@ -130,10 +129,12 @@ export function Standings({ standings, version, now, respawnFor, pending }: Stan
   );
 }
 
+const PLACE_DELTA_TITLE = "Movimiento desde el lunes 00:00 (hora de Perú)";
+
 function PlaceDelta({ delta = 0 }: { delta?: number }) {
-  if (delta > 0) return <small className="delta is-up mono" role="img" aria-label={`Sube ${delta} ${delta === 1 ? "puesto" : "puestos"}`}>▲{delta}</small>;
-  if (delta < 0) return <small className="delta is-down mono" role="img" aria-label={`Baja ${-delta} ${delta === -1 ? "puesto" : "puestos"}`}>▼{-delta}</small>;
-  return <small className="delta mono" role="img" aria-label="Sin cambio de puesto">—</small>;
+  if (delta > 0) return <small className="delta is-up mono" role="img" aria-label={`Sube ${delta} ${delta === 1 ? "puesto" : "puestos"} esta semana`} title={PLACE_DELTA_TITLE}>▲{delta}</small>;
+  if (delta < 0) return <small className="delta is-down mono" role="img" aria-label={`Baja ${-delta} ${delta === -1 ? "puesto" : "puestos"} esta semana`} title={PLACE_DELTA_TITLE}>▼{-delta}</small>;
+  return <small className="delta mono" role="img" aria-label="Sin cambio de puesto esta semana" title={PLACE_DELTA_TITLE}>—</small>;
 }
 
 function StandingRow({ player, place, version, roster, now, respawnSeconds, open, onToggle }: {
@@ -280,40 +281,6 @@ function StandingRow({ player, place, version, roster, now, respawnSeconds, open
         ) : null}
       </AnimatePresence>
     </m.li>
-  );
-}
-
-/** One side of the last match: its five champions, flush right, the player's own ringed and challenge members' in gold. */
-function RosterRow({ label, slots, playerId, version }: {
-  label: string;
-  slots: readonly RosterSlot[];
-  playerId: string;
-  version: string;
-}) {
-  return (
-    <div className="roster__row">
-      <span className="roster__label">{label}</span>
-      <span className="roster__slots">
-        {slots.map((participant, index) => {
-          if (!participant) return <span key={index} className="roster__slot is-empty" />;
-          const isSelf = participant.challengePlayerId === playerId;
-          const isPeer = participant.challengePlayerId !== null && !isSelf;
-          const champion = championDisplayName({ id: participant.championId, name: participant.championName });
-          return (
-            <span
-              key={index}
-              className={`roster__slot${isSelf ? " is-self" : ""}${isPeer ? " is-peer" : ""}`}
-              title={`${champion} · ${participant.gameName}`}
-            >
-              {participant.championId
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={championIconUrl(version, participant.championId)} alt={champion} width={28} height={28} loading="lazy" decoding="async" />
-                : null}
-            </span>
-          );
-        })}
-      </span>
-    </div>
   );
 }
 

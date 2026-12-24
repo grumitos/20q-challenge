@@ -7,7 +7,7 @@ import test from "node:test";
 // default) is normalised first so the patterns never depend on line endings.
 const read = async (path) => (await readFile(new URL(`../${path}`, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 const sources = async () => {
-  const [page, podium, standings, duos, gaspi, gaspiDoor, topBar, primitives, panel, css] = await Promise.all([
+  const [page, podium, standings, duos, gaspi, gaspiDoor, topBar, primitives, panel, wrapped, css] = await Promise.all([
     read("app/page.tsx"),
     read("components/leaderboard/podium.tsx"),
     read("components/leaderboard/standings.tsx"),
@@ -17,9 +17,10 @@ const sources = async () => {
     read("components/leaderboard/top-bar.tsx"),
     read("components/leaderboard/primitives.tsx"),
     read("components/leaderboard/player-panel.tsx"),
+    read("components/leaderboard/wrapped.tsx"),
     read("app/globals.css"),
   ]);
-  return { page, podium, standings, duos, gaspi, gaspiDoor, topBar, primitives, panel, css };
+  return { page, podium, standings, duos, gaspi, gaspiDoor, topBar, primitives, panel, wrapped, css };
 };
 
 test("ranks everyone on one sorted list, podium first, so places and arrows count the same players", async () => {
@@ -225,7 +226,7 @@ test("marks a game in progress with a recording light's red, everywhere a player
   // A live line glows red from its edge; a live row gets a red edge and ring, and names the game
   // under the player wherever the table has no last-match column.
   assert.match(css, /\.mline\.is-live::before \{[^}]*animation: live-glow/);
-  assert.match(css, /\.srow\.is-live \.srow__main::before \{[^}]*background: var\(--live\);/);
+  assert.match(css, /\.srow\.is-live \.srow__main::before \{[^}]*box-shadow: inset 2px 0 0 var\(--live\);/);
   assert.match(standings, /\{live \? \(\s*<small className="srow__live">\s*<LiveBadge \/>/);
   const medium = css.slice(css.indexOf("@media (max-width: 1359px)"));
   assert.match(medium, /\.srow\.is-live \.srow__live \{ display: block; \}/);
@@ -255,6 +256,22 @@ test("names the live game, remakes and missing PL evidence honestly", async () =
   assert.match(primitives, /matchDetailsUrl\(match\.matchId\) \?\? profileUrl\(player\)/);
 });
 
+test("lists both teams on a podium live line from the spectator roster, reusing the detail's rows", async () => {
+  const { podium, primitives, standings, css } = await sources();
+  assert.match(podium, /<MatchLine player=\{player\} roster=\{roster\} version=\{version\} now=\{now\} showLiveRoster \/>/);
+  assert.match(primitives, /const teams = showLiveRoster && live\.participants\.length > 1\s*\? orderLiveMatchRoster\(live\.participants, player\.id\)\s*: null;/);
+  assert.match(primitives, /const allies = teams && teams\.allies\.some\(Boolean\) \? teams\.allies : null;/);
+  assert.match(primitives, /const enemies = teams && teams\.enemies\.some\(Boolean\) \? teams\.enemies : null;/);
+  assert.match(primitives, /<div className="roster mline__roster">/);
+  assert.match(primitives, /<RosterRow label="Equipo" slots=\{allies\} playerId=\{player\.id\} version=\{version\} \/>/);
+  assert.match(primitives, /<RosterRow label="Enemigo" slots=\{enemies\} playerId=\{player\.id\} version=\{version\} \/>/);
+  assert.match(primitives, /export function RosterRow\(/);
+  assert.match(standings, /<RosterRow label="Equipo" slots=\{allies\} playerId=\{player\.id\} version=\{version\} \/>/);
+  assert.match(css, /\.mline \.mline__roster \{ grid-column: 1 \/ -1; margin-top: 8px; overflow: visible; \}/);
+  assert.match(css, /\.mline \.mline__roster \{ margin-left: -42px; margin-right: -26px; \}/);
+  assert.match(css, /\.mline\.has-roster \.mline__icon \{ align-self: flex-start; \}/);
+});
+
 test("opens a row's detail from its button, with the row itself as a pointer shortcut", async () => {
   const { standings, primitives } = await sources();
   assert.match(standings, /aria-expanded=\{isOpen\}/);
@@ -267,8 +284,8 @@ test("opens a row's detail from its button, with the row itself as a pointer sho
   assert.match(primitives, /<span className="segmented" role="group" aria-label=\{label\}>/);
   assert.match(primitives, /aria-pressed=\{value === key\}/);
   assert.match(standings, /<AnimatePresence initial=\{false\}>/);
-  assert.match(standings, /is-self/);
-  assert.match(standings, /is-peer/);
+  assert.match(primitives, /is-self/);
+  assert.match(primitives, /is-peer/);
 });
 
 test("lets a podium card show a row detail's roles and summary in place, at one height", async () => {
@@ -400,7 +417,7 @@ test("lays the board out for wide desktops, half screens and phones", async () =
 test("covers the whole podium card with the dot grid and dims it only right behind text", async () => {
   const { podium, css } = await sources();
   // The last match sits between two stitches, under the plate and above the panel.
-  assert.match(podium, /<MatchLine player=\{player\} roster=\{roster\} version=\{version\} now=\{now\} \/>\s*<Stitch \/>\s*<\/div>\s*<div className="pcard__side">\s*<div className="pcard__champs">\s*<PlayerPanel /);
+  assert.match(podium, /<MatchLine player=\{player\} roster=\{roster\} version=\{version\} now=\{now\} showLiveRoster \/>\s*<Stitch \/>\s*<\/div>\s*<div className="pcard__side">\s*<div className="pcard__champs">\s*<PlayerPanel /);
   // The stitches are solid hairlines in a channel of the card's surface, so no dot of the grid touches them.
   assert.match(css, /\.stitch \{[^}]*box-shadow: 0 0 0 4px var\(--halo, var\(--surface\)\);/);
   assert.doesNotMatch(css.match(/\n\.stitch \{[^}]*\}/)?.[0] ?? "", /background-size|repeat-x/);
@@ -506,4 +523,40 @@ test("drains the borrowed Iron crest for unranked players", async () => {
   const { primitives, css } = await sources();
   assert.match(primitives, /tier === "UNRANKED" \? " is-unranked" : ""/);
   assert.match(css, /\.emblem\.is-unranked \{ filter: grayscale\(1\)/);
+});
+
+test("keeps live edges full height and curved, shows weekly place arrows on rows and podium, and gives the wrapped an editorial cover, meta panels and a tiered roster", async () => {
+  const { page, podium, standings, primitives, wrapped, css } = await sources();
+  // A live row's edge runs the whole row and bends with the board's corners;
+  // inside a podium card it marks only the live section, bending with the
+  // leader card's foot when that section reaches it.
+  assert.match(css, /\.srow\.is-live \.srow__main::before \{[^}]*inset: 0;[^}]*box-shadow: inset 2px 0 0 var\(--live\);/);
+  assert.match(css, /\.srow:last-child\.is-live:not\(\.is-open\) \.srow__main::before \{ border-bottom-left-radius: calc\(var\(--r-card\) - 1px\); \}/);
+  const phones = css.slice(css.indexOf("@media (max-width: 719px)"));
+  assert.match(phones, /\.srow:first-child\.is-live \.srow__main::before \{ border-top-left-radius: calc\(var\(--r-card\) - 1px\); \}/);
+  assert.match(css, /\.pcard \.mline\.is-live::after \{[^}]*inset: 0;[^}]*box-shadow: inset 2px 0 0 var\(--live\);/);
+  assert.doesNotMatch(css, /\.pcard\.is-live::before/);
+  assert.match(css, /\.pcard\.place-1 \.pcard__main > \.mline\.is-live \{ flex: 1; \}/);
+  assert.match(css, /\.pcard\.place-1 \.mline\.is-live::after \{ border-bottom-left-radius: calc\(var\(--r-card\) - 1px\); \}/);
+  assert.match(podium, /player\.liveGame \? " is-live" : ""/);
+  assert.match(podium, /<PlaceChip place=\{place\} delta=\{player\.placeDelta\} \/>/);
+  // The arrow is no longer hidden on medium or phone layouts, and names its week.
+  assert.doesNotMatch(css, /\.srow__place \.delta \{ display: none; \}/);
+  assert.match(standings, /esta semana/);
+  assert.match(primitives, /export function PlaceChip\(\{ place, delta = 0 \}/);
+  assert.match(primitives, /delta !== 0 \?/);
+  // The wrapped is only added to the payload when present, and opens with a
+  // cover, meta panels and a tiered roster instead of one flat grid.
+  assert.match(page, /payload\?\.data\.wrapped && payload\.data\.wrapped\.totals\.games > 0/);
+  assert.match(wrapped, /<h2 id="wrapped-title">Wrapped 2026<\/h2>/);
+  assert.match(wrapped, /className="wrapped__hero"/);
+  assert.match(wrapped, /championSplashUrl\(coverChampion\.id\)/);
+  assert.match(wrapped, /className="wrapped__meta"/);
+  assert.match(wrapped, /<ChampionBars champions=\{topChampions\} version=\{version\}/);
+  assert.match(wrapped, /<RoleBarList roleCounts=\{wrapped\.roles\}/);
+  assert.match(wrapped, /mostPlayed\.id === best\.id/);
+  assert.match(wrapped, /label="Más jugado y mejor"/);
+  assert.match(css, /\.wrapped__grid \{ display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__player\.is-lead \{[^}]*grid-column: 1 \/ -1;/);
+  assert.match(css, /\.wrapped__player\.is-podium \{[^}]*grid-column: span 3;/);
 });

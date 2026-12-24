@@ -1,0 +1,277 @@
+import {
+  wilsonLowerBound,
+  type PlayerRole,
+  type Wrapped2026,
+  type WrappedChampion,
+  type WrappedPlayer,
+} from "./leaderboard.ts";
+
+/** The wrapped covers the 2026 calendar year in Lima: UTC-5, no DST. */
+export const WRAPPED_2026_START_MS = Date.UTC(2026, 0, 1, 5);
+export const WRAPPED_2026_END_MS = Date.UTC(2027, 0, 1, 5);
+
+/** A champion needs this many 2026 games to be called a player's best. */
+export const WRAPPED_BEST_CHAMPION_MIN_GAMES = 5;
+
+/**
+ * One row for the whole year: match-level totals come from `ranked_matches`
+ * (one row per game), while combat totals sum the per-player stats rows.
+ * Both read only the fixed 2026 window, never the whole history.
+ */
+export const WRAPPED_TOTALS_QUERY = `
+  WITH matches AS (
+    SELECT duration_seconds
+    FROM ranked_matches
+    WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  ),
+  stats AS (
+    SELECT kills, deaths, assists
+    FROM player_match_stats
+    WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  )
+  SELECT
+    (SELECT COUNT(*) FROM matches) AS games,
+    (SELECT COALESCE(SUM(duration_seconds), 0) FROM matches) AS duration_seconds,
+    (SELECT COALESCE(MAX(duration_seconds), 0) FROM matches) AS longest_duration_seconds,
+    (SELECT COALESCE(SUM(kills), 0) FROM stats) AS kills,
+    (SELECT COALESCE(SUM(deaths), 0) FROM stats) AS deaths,
+    (SELECT COALESCE(SUM(assists), 0) FROM stats) AS assists`;
+
+/** Month (Lima), weekday (0 Sunday) and hour (0-23) game counts. */
+export const WRAPPED_TIME_BUCKETS_QUERY = `
+  WITH year_matches AS (
+    SELECT
+      CAST(strftime('%m', game_start_timestamp / 1000, 'unixepoch', '-5 hours') AS INTEGER) AS month,
+      CAST(strftime('%w', game_start_timestamp / 1000, 'unixepoch', '-5 hours') AS INTEGER) AS weekday,
+      CAST(strftime('%H', game_start_timestamp / 1000, 'unixepoch', '-5 hours') AS INTEGER) AS hour
+    FROM ranked_matches
+    WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  )
+  SELECT 'month' AS kind, month AS bucket, COUNT(*) AS games FROM year_matches GROUP BY month
+  UNION ALL
+  SELECT 'weekday', weekday, COUNT(*) FROM year_matches GROUP BY weekday
+  UNION ALL
+  SELECT 'hour', hour, COUNT(*) FROM year_matches GROUP BY hour`;
+
+/** Per-player totals and role games, in one pass over the year's stats. */
+export const WRAPPED_PLAYER_ROLE_QUERY = `
+  SELECT s.player_id, s.role,
+         COUNT(*) AS games,
+         COALESCE(SUM(s.won), 0) AS wins,
+         COALESCE(SUM(s.kills), 0) AS kills,
+         COALESCE(SUM(s.deaths), 0) AS deaths,
+         COALESCE(SUM(s.assists), 0) AS assists,
+         COALESCE(SUM(m.duration_seconds), 0) AS duration_seconds
+  FROM player_match_stats s
+  JOIN ranked_matches m ON m.match_id = s.match_id
+  WHERE s.game_start_timestamp >= ? AND s.game_start_timestamp < ?
+  GROUP BY s.player_id, s.role`;
+
+/** Per-player champion counts for most played, best, and the year's top list. */
+export const WRAPPED_PLAYER_CHAMPION_QUERY = `
+  SELECT player_id, champion_id, champion_name,
+         COUNT(*) AS games,
+         COALESCE(SUM(won), 0) AS wins
+  FROM player_match_stats
+  WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  GROUP BY player_id, champion_id, champion_name`;
+
+export type WrappedTotalsRow = {
+  games: number;
+  duration_seconds: number;
+  longest_duration_seconds: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+};
+
+export type WrappedBucketRow = {
+  kind: string;
+  bucket: number;
+  games: number;
+};
+
+export type WrappedPlayerRoleRow = {
+  player_id: string;
+  role: string;
+  games: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  duration_seconds: number;
+};
+
+export type WrappedChampionRow = {
+  player_id: string;
+  champion_id: string;
+  champion_name: string;
+  games: number;
+  wins: number;
+};
+
+const PLAYER_ROLES: readonly PlayerRole[] = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "UNKNOWN"];
+
+function asPlayerRole(role: string): PlayerRole {
+  return (PLAYER_ROLES as readonly string[]).includes(role) ? role as PlayerRole : "UNKNOWN";
+}
+
+function asWrappedChampion(champion: WrappedChampion): WrappedChampion {
+  return { id: champion.id, name: champion.name, games: champion.games, wins: champion.wins };
+}
+
+function mostPlayedChampion(champions: readonly WrappedChampion[]): WrappedChampion | null {
+  const picked = [...champions].sort((a, b) =>
+    b.games - a.games || b.wins - a.wins || a.name.localeCompare(b.name))[0];
+  return picked ? asWrappedChampion(picked) : null;
+}
+
+function bestChampion(champions: readonly WrappedChampion[]): WrappedChampion | null {
+  const picked = champions
+    .filter((champion) => champion.games >= WRAPPED_BEST_CHAMPION_MIN_GAMES)
+    .sort((a, b) =>
+      wilsonLowerBound(b.wins, b.games) - wilsonLowerBound(a.wins, a.games) ||
+      b.games - a.games ||
+      b.wins - a.wins ||
+      a.name.localeCompare(b.name))[0];
+  return picked ? asWrappedChampion(picked) : null;
+}
+
+type BucketPeak = { bucket: number; games: number };
+
+export function foldWrapped2026(input: {
+  totals: WrappedTotalsRow;
+  buckets: readonly WrappedBucketRow[];
+  roles: readonly WrappedPlayerRoleRow[];
+  champions: readonly WrappedChampionRow[];
+}): Wrapped2026 {
+  const players = new Map<string, WrappedPlayer>();
+  const playerChampions = new Map<string, Map<string, WrappedChampion>>();
+  const yearChampions = new Map<string, WrappedChampion>();
+  const totalRoles: Partial<Record<PlayerRole, number>> = {};
+
+  const playerFor = (playerId: string) => {
+    let player = players.get(playerId);
+    if (!player) {
+      player = {
+        playerId,
+        games: 0,
+        wins: 0,
+        kills: 0,
+        deaths: 0,
+        assists: 0,
+        durationSeconds: 0,
+        roles: {},
+        mostPlayed: null,
+        best: null,
+      };
+      players.set(playerId, player);
+    }
+    return player;
+  };
+
+  for (const row of input.roles) {
+    const games = Number(row.games) || 0;
+    const role = asPlayerRole(row.role);
+    const player = playerFor(row.player_id);
+    player.games += games;
+    player.wins += Number(row.wins) || 0;
+    player.kills += Number(row.kills) || 0;
+    player.deaths += Number(row.deaths) || 0;
+    player.assists += Number(row.assists) || 0;
+    player.durationSeconds += Number(row.duration_seconds) || 0;
+    player.roles[role] = (player.roles[role] ?? 0) + games;
+    totalRoles[role] = (totalRoles[role] ?? 0) + games;
+  }
+
+  for (const row of input.champions) {
+    const games = Number(row.games) || 0;
+    const wins = Number(row.wins) || 0;
+    playerFor(row.player_id);
+    const byChampion = playerChampions.get(row.player_id) ?? new Map<string, WrappedChampion>();
+    const current = byChampion.get(row.champion_id);
+    if (current) {
+      current.games += games;
+      current.wins += wins;
+      if (!current.name && row.champion_name) current.name = row.champion_name;
+    } else {
+      byChampion.set(row.champion_id, {
+        id: row.champion_id,
+        name: row.champion_name || row.champion_id,
+        games,
+        wins,
+      });
+    }
+    // The year's list aggregates the same rows as the player's list, so a
+    // champion whose name arrives split across rows still counts in full.
+    const yearChampion = yearChampions.get(row.champion_id);
+    if (yearChampion) {
+      yearChampion.games += games;
+      yearChampion.wins += wins;
+      if (!yearChampion.name && row.champion_name) yearChampion.name = row.champion_name;
+    } else {
+      yearChampions.set(row.champion_id, {
+        id: row.champion_id,
+        name: row.champion_name || row.champion_id,
+        games,
+        wins,
+      });
+    }
+    playerChampions.set(row.player_id, byChampion);
+  }
+
+  for (const [playerId, championMap] of playerChampions) {
+    const player = players.get(playerId);
+    if (!player) continue;
+    const champions = [...championMap.values()];
+    player.mostPlayed = mostPlayedChampion(champions);
+    player.best = bestChampion(champions);
+  }
+
+  let peakMonth: BucketPeak | null = null;
+  let peakWeekday: BucketPeak | null = null;
+  let peakHour: BucketPeak | null = null;
+  for (const row of input.buckets) {
+    const bucket = Number(row.bucket);
+    const games = Number(row.games) || 0;
+    const better = (current: BucketPeak | null) =>
+      current === null || games > current.games || (games === current.games && bucket < current.bucket);
+    if (row.kind === "month" && bucket >= 1 && bucket <= 12 && better(peakMonth)) {
+      peakMonth = { bucket, games };
+    } else if (row.kind === "weekday" && bucket >= 0 && bucket <= 6 && better(peakWeekday)) {
+      peakWeekday = { bucket, games };
+    } else if (row.kind === "hour" && bucket >= 0 && bucket <= 23 && better(peakHour)) {
+      peakHour = { bucket, games };
+    }
+  }
+
+  const topChampions = [...yearChampions.values()]
+    .sort((a, b) => b.games - a.games || b.wins - a.wins || a.name.localeCompare(b.name))
+    .slice(0, 5)
+    .map(asWrappedChampion);
+
+  const orderedPlayers = [...players.values()].sort((a, b) =>
+    b.durationSeconds - a.durationSeconds ||
+    b.games - a.games ||
+    a.playerId.localeCompare(b.playerId));
+
+  return {
+    year: 2026,
+    totals: {
+      games: Number(input.totals.games) || 0,
+      durationSeconds: Number(input.totals.duration_seconds) || 0,
+      longestDurationSeconds: Number(input.totals.longest_duration_seconds) || 0,
+      kills: Number(input.totals.kills) || 0,
+      deaths: Number(input.totals.deaths) || 0,
+      assists: Number(input.totals.assists) || 0,
+    },
+    time: {
+      peakMonth: peakMonth ? { month: peakMonth.bucket, games: peakMonth.games } : null,
+      peakWeekday: peakWeekday ? { weekday: peakWeekday.bucket, games: peakWeekday.games } : null,
+      peakHour: peakHour ? { hour: peakHour.bucket, games: peakHour.games } : null,
+    },
+    roles: totalRoles,
+    topChampions,
+    players: orderedPlayers,
+  };
+}

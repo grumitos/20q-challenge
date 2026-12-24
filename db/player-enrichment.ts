@@ -8,7 +8,8 @@ import {
   type DuoRecordRow,
   type DuoTallyRow,
 } from "../lib/habitual-duos";
-import { rankDuoRecords, type DuoRecord, type HabitualDuo, type LiveGame, type PlayerSnapshot } from "../lib/leaderboard";
+import { rankDuoRecords, type DuoRecord, type HabitualDuo, type LiveGame, type PlayerSnapshot, type Wrapped2026 } from "../lib/leaderboard";
+import { peruWeekStartUtc } from "../lib/peru-time";
 import { calculatePlaceDeltas } from "../lib/place-movement";
 import {
   RECENT_CHAMPION_LOOKBACK_MS,
@@ -16,6 +17,19 @@ import {
   foldRecentChampions,
   type RecentChampionRow,
 } from "../lib/recent-champions";
+import {
+  WRAPPED_2026_END_MS,
+  WRAPPED_2026_START_MS,
+  WRAPPED_PLAYER_CHAMPION_QUERY,
+  WRAPPED_PLAYER_ROLE_QUERY,
+  WRAPPED_TIME_BUCKETS_QUERY,
+  WRAPPED_TOTALS_QUERY,
+  foldWrapped2026,
+  type WrappedBucketRow,
+  type WrappedChampionRow,
+  type WrappedPlayerRoleRow,
+  type WrappedTotalsRow,
+} from "../lib/wrapped-2026";
 import type { TrackerD1 } from "./lp-tracker-store";
 
 /**
@@ -42,8 +56,8 @@ const LIVE_SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1_000;
  * card. The tracker confirms every minute, so a few of them is ample slack.
  */
 const LIVE_SESSION_CONFIRMED_WITHIN_MS = 4 * 60 * 1_000;
-/** Generous slack over the one-minute tick that writes these observations. */
-const PLACE_DELTA_LOOKBACK_MS = 20 * 60 * 1_000;
+/** Observations land every minute; the weekly baseline only needs a day of slack before Monday 00:00 Lima. */
+const PLACE_DELTA_LOOKBACK_MS = 24 * 60 * 60 * 1_000;
 /** Bounds the *scan*, not just the rows returned. Five matches back is days at
     most; without this the window function still sorted the whole table. */
 const RECENT_RESULT_LOOKBACK_MS = 45 * 24 * 60 * 60 * 1_000;
@@ -141,8 +155,10 @@ async function readDuoRecords(
 }
 
 /**
- * Place movement against the previous distinct ranking observation, so the
- * arrow reflects an actual position change rather than raw LP drift.
+ * Place movement since the start of the current Lima week (Monday 00:00),
+ * measured against the last observation written at or before that boundary so
+ * the arrow reflects an actual position change rather than raw LP drift or a
+ * one-minute tick where nobody moved.
  */
 async function readPlaceDeltas(
   d1: TrackerD1,
@@ -150,25 +166,31 @@ async function readPlaceDeltas(
   rankScoreOf: (input: Pick<PlayerSnapshot, "tier" | "division" | "leaguePoints">) => number,
   now: number,
 ) {
-  // Windowed, because this reads the fastest-growing table in the schema: the
-  // tracker adds nine rows a minute, some thirteen thousand a day. Unbounded, it
-  // scanned all of them twice — once for the MAX, once to group — on every
-  // request to /api/leaderboard, so a reader's cost climbed all day. The
-  // observation it wants is the previous tick's, minutes old; hours of slack is
-  // already far more than it can need.
-  const since = now - PLACE_DELTA_LOOKBACK_MS;
+  // Reads the fastest-growing table in the schema, so stay on its
+  // (player_id, observed_at) index: one latest-row probe per player inside the
+  // narrow window that ends at this week's Monday boundary. Never scan all of
+  // rank_observations on a reader's request.
+  const weekStart = peruWeekStartUtc(now);
   const rows = await d1.prepare(
     `SELECT o.player_id, o.tier, o.division, o.league_points
      FROM rank_observations o
-     JOIN (
-       SELECT player_id, MAX(observed_at) AS observed_at
-       FROM rank_observations
-       WHERE observed_at > ?
-         AND observed_at < (SELECT MAX(observed_at) FROM rank_observations WHERE observed_at > ?)
-       GROUP BY player_id
-     ) previous ON previous.player_id = o.player_id AND previous.observed_at = o.observed_at
-     WHERE o.observed_at > ?`,
-  ).bind(since, since, since).all<ObservationRow>();
+     WHERE o.rowid IN (
+       SELECT (
+         SELECT r.rowid
+         FROM rank_observations r
+         WHERE r.player_id = j.value
+           AND r.observed_at > ?
+           AND r.observed_at <= ?
+         ORDER BY r.observed_at DESC
+         LIMIT 1
+       )
+       FROM json_each(?) AS j
+     )`,
+  ).bind(
+    weekStart - PLACE_DELTA_LOOKBACK_MS,
+    weekStart,
+    JSON.stringify(players.map((player) => player.id)),
+  ).all<ObservationRow>();
 
   const previous = rows.results ?? [];
   if (previous.length < 2) return new Map<string, number>();
@@ -210,21 +232,47 @@ async function readLiveGames(d1: TrackerD1, playerIds: readonly string[], now: n
   return byPlayer;
 }
 
+/** The 2026 wrapped: bounded to the calendar year, absent when the read fails. */
+async function readWrapped2026(d1: TrackerD1): Promise<Wrapped2026 | null> {
+  const range = [WRAPPED_2026_START_MS, WRAPPED_2026_END_MS] as const;
+  const [totals, buckets, roles, champions] = await Promise.all([
+    d1.prepare(WRAPPED_TOTALS_QUERY)
+      .bind(...range, ...range)
+      .first<WrappedTotalsRow>(),
+    d1.prepare(WRAPPED_TIME_BUCKETS_QUERY)
+      .bind(...range)
+      .all<WrappedBucketRow>(),
+    d1.prepare(WRAPPED_PLAYER_ROLE_QUERY)
+      .bind(...range)
+      .all<WrappedPlayerRoleRow>(),
+    d1.prepare(WRAPPED_PLAYER_CHAMPION_QUERY)
+      .bind(...range)
+      .all<WrappedChampionRow>(),
+  ]);
+  if (!totals || (Number(totals.games) || 0) <= 0) return null;
+  return foldWrapped2026({
+    totals,
+    buckets: buckets.results ?? [],
+    roles: roles.results ?? [],
+    champions: champions.results ?? [],
+  });
+}
+
 export async function enrichPlayers(
   players: readonly PlayerSnapshot[],
   rankScoreOf: (input: Pick<PlayerSnapshot, "tier" | "division" | "leaguePoints">) => number,
   now = Date.now(),
   database?: TrackerD1,
-): Promise<{ players: PlayerSnapshot[]; duos: DuoRecord[] }> {
+): Promise<{ players: PlayerSnapshot[]; duos: DuoRecord[]; wrapped: Wrapped2026 | null }> {
   let d1: TrackerD1;
   try {
     d1 = database ?? await getD1();
   } catch {
-    return { players: [...players], duos: [] };
+    return { players: [...players], duos: [], wrapped: null };
   }
 
   const playerIds = players.map((player) => player.id);
-  const [recentResults, habitualDuos, placeDeltas, liveGames, duos, recentChampions] = await Promise.all([
+  const [recentResults, habitualDuos, placeDeltas, liveGames, duos, recentChampions, wrapped] = await Promise.all([
     readRecentResults(d1, playerIds, now).catch(() => new Map<string, boolean[]>()),
     readHabitualDuos(d1, players).catch(() => new Map<string, HabitualDuo>()),
     readPlaceDeltas(d1, players, rankScoreOf, now).catch(() => new Map<string, number>()),
@@ -233,6 +281,7 @@ export async function enrichPlayers(
     // A failed read leaves the field out rather than empty: empty would say
     // nobody played anything this month, and every bar would go grey.
     readRecentChampions(d1, playerIds, now).catch(() => null),
+    readWrapped2026(d1).catch(() => null),
   ]);
 
   return {
@@ -245,5 +294,6 @@ export async function enrichPlayers(
       ...(recentChampions ? { recentChampions: recentChampions.get(player.id) ?? {} } : {}),
     })),
     duos,
+    wrapped,
   };
 }

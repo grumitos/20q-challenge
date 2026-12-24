@@ -35,6 +35,14 @@ export function peruDateParts(value: number | string | Date): PeruDateParts {
   };
 }
 
+/** Returns the Monday 00:00 Lima instant for the week containing `now`. */
+export function peruWeekStartUtc(now: number) {
+  const local = new Date(now - PERU_UTC_OFFSET_HOURS * 60 * 60 * 1_000);
+  const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysSinceMonday) +
+    PERU_UTC_OFFSET_HOURS * 60 * 60 * 1_000;
+}
+
 /** Returns the next UTC instant at the requested local Lima hour. */
 export function nextPeruHourUtc(now: number, hour: number) {
   const current = peruDateParts(now);

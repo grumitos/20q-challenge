@@ -249,6 +249,47 @@ export type DuoRecord = {
 /** Below this a pair has not played enough together to be worth ranking. */
 export const DUO_LEADERBOARD_MIN_GAMES = 10;
 
+export type WrappedChampion = {
+  id: string;
+  name: string;
+  games: number;
+  wins: number;
+};
+
+export type WrappedPlayer = {
+  playerId: string;
+  games: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  durationSeconds: number;
+  roles: Partial<Record<PlayerRole, number>>;
+  mostPlayed: WrappedChampion | null;
+  best: WrappedChampion | null;
+};
+
+/** The 2026 year in numbers, resolved from the year's matches on the read path. */
+export type Wrapped2026 = {
+  year: 2026;
+  totals: {
+    games: number;
+    durationSeconds: number;
+    longestDurationSeconds: number;
+    kills: number;
+    deaths: number;
+    assists: number;
+  };
+  time: {
+    peakMonth: { month: number; games: number } | null;
+    peakWeekday: { weekday: number; games: number } | null;
+    peakHour: { hour: number; games: number } | null;
+  };
+  roles: Partial<Record<PlayerRole, number>>;
+  topChampions: WrappedChampion[];
+  players: WrappedPlayer[];
+};
+
 export type LeaderboardSnapshot = {
   region: "LAS";
   platform: "LA2";
@@ -262,6 +303,8 @@ export type LeaderboardSnapshot = {
    * snapshot cached before the duos panel existed still validates.
    */
   duos?: DuoRecord[];
+  /** The year's summary, absent on payloads cached before it existed. */
+  wrapped?: Wrapped2026;
 };
 
 export type LeaderboardSource = "riot" | "cache" | "demo";
@@ -685,6 +728,66 @@ function isDuoRecord(value: unknown): value is DuoRecord {
     typeof value.score === "number";
 }
 
+function isWrappedChampion(value: unknown): value is WrappedChampion {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.games === "number" && Number.isFinite(value.games) &&
+    typeof value.wins === "number" && Number.isFinite(value.wins);
+}
+
+function isWrappedCount(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isWrappedRoleCounts(value: unknown): value is Partial<Record<PlayerRole, number>> {
+  return isRecord(value) && Object.values(value).every(isWrappedCount);
+}
+
+function isWrappedPeak(value: unknown, key: "month" | "weekday" | "hour", min: number, max: number) {
+  if (value === null) return true;
+  if (!isRecord(value)) return false;
+  const bucket = value[key];
+  return typeof bucket === "number" &&
+    Number.isInteger(bucket) &&
+    bucket >= min &&
+    bucket <= max &&
+    isWrappedCount(value.games);
+}
+
+function isWrappedPlayer(value: unknown): value is WrappedPlayer {
+  return isRecord(value) &&
+    typeof value.playerId === "string" &&
+    isWrappedCount(value.games) &&
+    isWrappedCount(value.wins) &&
+    isWrappedCount(value.kills) &&
+    isWrappedCount(value.deaths) &&
+    isWrappedCount(value.assists) &&
+    isWrappedCount(value.durationSeconds) &&
+    isWrappedRoleCounts(value.roles) &&
+    (value.mostPlayed === null || isWrappedChampion(value.mostPlayed)) &&
+    (value.best === null || isWrappedChampion(value.best));
+}
+
+function isWrapped2026(value: unknown): value is Wrapped2026 {
+  return isRecord(value) &&
+    value.year === 2026 &&
+    isRecord(value.totals) &&
+    isWrappedCount(value.totals.games) &&
+    isWrappedCount(value.totals.durationSeconds) &&
+    isWrappedCount(value.totals.longestDurationSeconds) &&
+    isWrappedCount(value.totals.kills) &&
+    isWrappedCount(value.totals.deaths) &&
+    isWrappedCount(value.totals.assists) &&
+    isRecord(value.time) &&
+    isWrappedPeak(value.time.peakMonth, "month", 1, 12) &&
+    isWrappedPeak(value.time.peakWeekday, "weekday", 0, 6) &&
+    isWrappedPeak(value.time.peakHour, "hour", 0, 23) &&
+    isWrappedRoleCounts(value.roles) &&
+    Array.isArray(value.topChampions) && value.topChampions.every(isWrappedChampion) &&
+    Array.isArray(value.players) && value.players.every(isWrappedPlayer);
+}
+
 function isRecentChampions(value: unknown): value is Record<string, RecentChampionRecord> {
   return isRecord(value) && Object.values(value).every((entry) =>
     isRecord(entry) &&
@@ -752,7 +855,8 @@ export function parseLeaderboardSnapshot(serialized: string): LeaderboardSnapsho
     value.players.length < CHALLENGE_MEMBER_COUNT - 1 ||
     value.players.length > CHALLENGE_MEMBER_COUNT ||
     !value.players.every(isPlayerSnapshot) ||
-    (value.duos !== undefined && !(Array.isArray(value.duos) && value.duos.every(isDuoRecord)))
+    (value.duos !== undefined && !(Array.isArray(value.duos) && value.duos.every(isDuoRecord))) ||
+    (value.wrapped !== undefined && !isWrapped2026(value.wrapped))
   ) {
     return null;
   }

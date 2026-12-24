@@ -148,7 +148,7 @@ function PodiumCard({ player, place, version, roster, now, respawnSeconds, featu
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: ENTRANCE.card.duration, delay: (place - 1) * ENTRANCE.card.step, ease: EASE }}
-      className={`pcard place-${place}${dead ? " is-dead" : ""}${featured ? " is-featured" : ""}`}
+      className={`pcard place-${place}${dead ? " is-dead" : ""}${featured ? " is-featured" : ""}${player.liveGame ? " is-live" : ""}`}
       data-ranking-id={player.id}
     >
       {/* On curfew the clock takes the card, and nothing under it answers. */}
@@ -159,7 +159,7 @@ function PodiumCard({ player, place, version, roster, now, respawnSeconds, featu
           // eslint-disable-next-line @next/next/no-img-element
           <img className="pcard__splash" src={championSplashUrl(splash.id)} alt="" decoding="async" fetchPriority={place === 1 ? "high" : "auto"} />
         ) : null}
-        <PlaceChip place={place} />
+        <PlaceChip place={place} delta={player.placeDelta} />
       </div>
 
       <div className="pcard__main">
@@ -221,7 +221,7 @@ function PodiumCard({ player, place, version, roster, now, respawnSeconds, featu
         </div>
         {/* The last match sits between two stitches, under the plate and above the panel. */}
         <Stitch />
-        <MatchLine player={player} roster={roster} version={version} now={now} />
+        <MatchLine player={player} roster={roster} version={version} now={now} showLiveRoster />
         <Stitch />
       </div>
 

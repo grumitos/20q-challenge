@@ -3,7 +3,7 @@
  * (`api-server.ts`), so it can be exercised under Node without a port or a
  * database. Reads only: the tracker runner is what writes the snapshot.
  */
-import { CACHE_TTL_MS, type DuoRecord, type PlayerSnapshot } from "../lib/leaderboard.ts";
+import { CACHE_TTL_MS, type DuoRecord, type PlayerSnapshot, type Wrapped2026 } from "../lib/leaderboard.ts";
 import { getLeaderboardForRequest } from "../lib/leaderboard-route.ts";
 import type { CacheRecord } from "../lib/leaderboard-service.ts";
 
@@ -23,7 +23,7 @@ export type ApiDependencies = {
   enrich: (
     players: readonly PlayerSnapshot[],
     now: number,
-  ) => Promise<{ players: PlayerSnapshot[]; duos: DuoRecord[] }>;
+  ) => Promise<{ players: PlayerSnapshot[]; duos: DuoRecord[]; wrapped?: Wrapped2026 | null }>;
   now?: () => number;
 };
 
@@ -88,7 +88,15 @@ export async function handleApiRequest(request: Request, deps: ApiDependencies):
   }
   const enriched = await deps.enrich(payload.data.players, now);
   return Response.json(
-    { ...payload, data: { ...payload.data, players: enriched.players, duos: enriched.duos } },
+    {
+      ...payload,
+      data: {
+        ...payload.data,
+        players: enriched.players,
+        duos: enriched.duos,
+        ...(enriched.wrapped ? { wrapped: enriched.wrapped } : {}),
+      },
+    },
     { status: 200, headers: responseHeaders(origin, LEADERBOARD_CACHE_CONTROL) },
   );
 }

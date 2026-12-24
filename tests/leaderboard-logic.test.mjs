@@ -17,7 +17,7 @@ import {
   shouldUseCache,
   wilsonLowerBound,
 } from "../lib/leaderboard.ts";
-import { nextPeruHourUtc, peruDateParts } from "../lib/peru-time.ts";
+import { nextPeruHourUtc, peruDateParts, peruWeekStartUtc } from "../lib/peru-time.ts";
 
 const rosterEntry = (championId, teamId, over = {}) => ({
   championId,
@@ -151,6 +151,14 @@ test("formats and schedules clocks in Lima regardless of the host timezone", () 
   });
   assert.equal(nextPeruHourUtc(Date.UTC(2026, 6, 21, 8, 0), 4), Date.UTC(2026, 6, 21, 9));
   assert.equal(nextPeruHourUtc(Date.UTC(2026, 6, 21, 9, 0), 4), Date.UTC(2026, 6, 22, 9));
+});
+
+test("anchors the weekly place arrow to Monday 00:00 in Lima", () => {
+  assert.equal(peruWeekStartUtc(Date.UTC(2026, 11, 23, 15, 11)), Date.UTC(2026, 11, 21, 5));
+  assert.equal(peruWeekStartUtc(Date.UTC(2026, 11, 21, 4, 59)), Date.UTC(2026, 11, 14, 5));
+  assert.equal(peruWeekStartUtc(Date.UTC(2026, 11, 21, 5, 0)), Date.UTC(2026, 11, 21, 5));
+  assert.equal(peruWeekStartUtc(Date.UTC(2026, 11, 27, 18, 0)), Date.UTC(2026, 11, 21, 5));
+  assert.equal(peruWeekStartUtc(Date.UTC(2026, 0, 1, 5)), Date.UTC(2025, 11, 29, 5));
 });
 
 test("uses a cached snapshot only while it is inside the sixty-second window", () => {

@@ -5,9 +5,11 @@ import {
   formatRespawnClock,
   isRemakeMatch,
   isStaleMatch,
+  orderLiveMatchRoster,
   type PlayerRole,
   type PlayerSnapshot,
   type RankTier,
+  type RosterSlot,
 } from "../../lib/leaderboard";
 import { DURATION, EASE } from "../../lib/motion";
 import {
@@ -100,10 +102,20 @@ export function Stitch() {
   return <div className="stitch" aria-hidden="true" />;
 }
 
-export function PlaceChip({ place }: { place: number }) {
+export function PlaceChip({ place, delta = 0 }: { place: number; delta?: number }) {
+  const movement = delta > 0
+    ? `, sube ${delta} ${delta === 1 ? "puesto" : "puestos"} esta semana`
+    : delta < 0
+      ? `, baja ${-delta} ${delta === -1 ? "puesto" : "puestos"} esta semana`
+      : "";
   return (
-    <span className={`place-chip place-chip--${place}`} role="img" aria-label={`Puesto ${place}`}>
+    <span className={`place-chip place-chip--${place}`} role="img" aria-label={`Puesto ${place}${movement}`}>
       <b className="mono" aria-hidden="true">{place}</b>
+      {delta !== 0 ? (
+        <small className={`delta ${delta > 0 ? "is-up" : "is-down"} mono`} aria-hidden="true">
+          {delta > 0 ? `▲${delta}` : `▼${-delta}`}
+        </small>
+      ) : null}
     </span>
   );
 }
@@ -251,12 +263,15 @@ export function ChampionTiles({ champions, version, showGames = false, size = 30
   );
 }
 
-/** The roles a player has played, most played first, each against the top one. */
-export function RoleList({ player }: { player: PlayerSnapshot }) {
-  const roles = roleShares(player.analytics.roleCounts).slice(0, 5);
+/** Role counts for a player or the wrapped summary, most played first, each against the top one. */
+export function RoleBarList({ roleCounts, label }: {
+  roleCounts: Partial<Record<PlayerRole, number>>;
+  label: string;
+}) {
+  const roles = roleShares(roleCounts).slice(0, 5);
   if (roles.length === 0) return <p className="empty-note">Sin partidas analizadas</p>;
   return (
-    <ul className="role-list" aria-label={`Roles de ${player.gameName}`}>
+    <ul className="role-list" aria-label={label}>
       {roles.map((entry) => (
         <li key={entry.role}>
           <RoleIcon role={entry.role} size={14} />
@@ -272,6 +287,11 @@ export function RoleList({ player }: { player: PlayerSnapshot }) {
       ))}
     </ul>
   );
+}
+
+/** The roles a player has played, most played first, each against the top one. */
+export function RoleList({ player }: { player: PlayerSnapshot }) {
+  return <RoleBarList roleCounts={player.analytics.roleCounts} label={`Roles de ${player.gameName}`} />;
 }
 
 /** Per-game averages, the habitual duo and how many games the analysis rests on. */
@@ -373,6 +393,40 @@ function MatchCompany({ names }: { names: readonly string[] }) {
   );
 }
 
+/** One side of a match: its five champions, flush right, the player's own ringed and challenge members' in gold. */
+export function RosterRow({ label, slots, playerId, version }: {
+  label: string;
+  slots: readonly RosterSlot[];
+  playerId: string;
+  version: string;
+}) {
+  return (
+    <div className="roster__row">
+      <span className="roster__label">{label}</span>
+      <span className="roster__slots">
+        {slots.map((participant, index) => {
+          if (!participant) return <span key={index} className="roster__slot is-empty" />;
+          const isSelf = participant.challengePlayerId === playerId;
+          const isPeer = participant.challengePlayerId !== null && !isSelf;
+          const champion = championDisplayName({ id: participant.championId, name: participant.championName });
+          return (
+            <span
+              key={index}
+              className={`roster__slot${isSelf ? " is-self" : ""}${isPeer ? " is-peer" : ""}`}
+              title={participant.gameName ? `${champion} · ${participant.gameName}` : champion}
+            >
+              {participant.championId
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={championIconUrl(version, participant.championId)} alt={champion} width={28} height={28} loading="lazy" decoding="async" />
+                : null}
+            </span>
+          );
+        })}
+      </span>
+    </div>
+  );
+}
+
 /**
  * The player's most recent game: a live game while they are in one, otherwise
  * the last SoloQ match with its inferred PL change. Its figures sit on a grid
@@ -384,27 +438,35 @@ function MatchCompany({ names }: { names: readonly string[] }) {
  * stack the figures in two columns. `compact` is the table's three-line form,
  * the same facts in a narrow column: the result and the age, the lane and
  * champion and the K/D/A, then the length (or the company) and the ratio.
+ * The podium's live line also lists both teams under its figures.
  */
-export function MatchLine({ player, roster, version, now, compact = false }: {
+export function MatchLine({ player, roster, version, now, compact = false, showLiveRoster = false }: {
   player: PlayerSnapshot;
   roster: readonly PlayerSnapshot[];
   version: string;
   now: number;
   compact?: boolean;
+  showLiveRoster?: boolean;
 }) {
   const live = player.liveGame;
   if (live) {
     const elapsed = Math.max(0, Math.floor((now - live.gameStartedAt) / 1000));
     const company = peerNames(live.participants, player.id, roster);
+    const teams = showLiveRoster && live.participants.length > 1
+      ? orderLiveMatchRoster(live.participants, player.id)
+      : null;
+    const allies = teams && teams.allies.some(Boolean) ? teams.allies : null;
+    const enemies = teams && teams.enemies.some(Boolean) ? teams.enemies : null;
+    const hasRoster = allies !== null || enemies !== null;
     return (
-      <div className={`mline is-live${compact ? " is-compact" : ""}${company.length > 0 ? " has-company" : ""}`}>
+      <div className={`mline is-live${compact ? " is-compact" : ""}${company.length > 0 ? " has-company" : ""}${hasRoster ? " has-roster" : ""}`}>
         <span className="mline__icon">
           {live.championId
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={championIconUrl(version, live.championId)} alt="" width={30} height={30} decoding="async" />
             : null}
         </span>
-        <span className="mline__body">
+        <div className="mline__body">
           <span className="mline__result">
             <LiveBadge />
             <b className="mono mline__clock" role="timer" aria-label={`In-game desde hace ${formatDuration(elapsed)}`}>{formatDuration(elapsed)}</b>
@@ -413,7 +475,13 @@ export function MatchLine({ player, roster, version, now, compact = false }: {
           {/* Spectator data has no lane, so a live game names only the champion. */}
           <MatchChampion name={championDisplayName({ id: live.championId, name: live.championName })} />
           {company.length > 0 ? <MatchCompany names={company} /> : null}
-        </span>
+          {hasRoster ? (
+            <div className="roster mline__roster">
+              {allies ? <RosterRow label="Equipo" slots={allies} playerId={player.id} version={version} /> : null}
+              {enemies ? <RosterRow label="Enemigo" slots={enemies} playerId={player.id} version={version} /> : null}
+            </div>
+          ) : null}
+        </div>
         {/* A live game links nowhere, but keeps the chevron's room so its columns meet the other cards'. */}
         {compact ? null : <span className="mline__chevron-room" aria-hidden="true" />}
       </div>
