@@ -61,7 +61,7 @@ export const WRAPPED_TIME_BUCKETS_QUERY = `
   UNION ALL
   SELECT 'hour', hour, COUNT(*) FROM year_matches GROUP BY hour`;
 
-/** Per-player totals and role games, in one pass over the year's stats. */
+/** Per-player totals, highlights and role games, in one pass over the year's stats. */
 export const WRAPPED_PLAYER_ROLE_QUERY = `
   SELECT s.player_id, s.role,
          COUNT(*) AS games,
@@ -69,7 +69,10 @@ export const WRAPPED_PLAYER_ROLE_QUERY = `
          COALESCE(SUM(s.kills), 0) AS kills,
          COALESCE(SUM(s.deaths), 0) AS deaths,
          COALESCE(SUM(s.assists), 0) AS assists,
-         COALESCE(SUM(m.duration_seconds), 0) AS duration_seconds
+         COALESCE(SUM(m.duration_seconds), 0) AS duration_seconds,
+         COALESCE(MAX(s.kills), 0) AS best_kills,
+         COALESCE(SUM(CASE WHEN s.kills >= 10 THEN 1 ELSE 0 END), 0) AS ten_kill_games,
+         COALESCE(SUM(CASE WHEN s.deaths = 0 THEN 1 ELSE 0 END), 0) AS clean_games
   FROM player_match_stats s
   JOIN ranked_matches m ON m.match_id = s.match_id
   WHERE s.game_start_timestamp >= ? AND s.game_start_timestamp < ?
@@ -83,6 +86,31 @@ export const WRAPPED_PLAYER_CHAMPION_QUERY = `
   FROM player_match_stats
   WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
   GROUP BY player_id, champion_id, champion_name`;
+
+/** Each player's longest run of wins in the year, one row per player. */
+export const WRAPPED_PLAYER_STREAK_QUERY = `
+  WITH year_stats AS (
+    SELECT player_id, match_id, game_start_timestamp, won,
+           ROW_NUMBER() OVER (
+             PARTITION BY player_id
+             ORDER BY game_start_timestamp, match_id
+           ) AS seq
+    FROM player_match_stats
+    WHERE game_start_timestamp >= ? AND game_start_timestamp < ?
+  ),
+  runs AS (
+    SELECT player_id, won,
+           seq - ROW_NUMBER() OVER (PARTITION BY player_id, won ORDER BY seq) AS grp
+    FROM year_stats
+  )
+  SELECT player_id, MAX(length) AS best_win_streak
+  FROM (
+    SELECT player_id, COUNT(*) AS length
+    FROM runs
+    WHERE won = 1
+    GROUP BY player_id, grp
+  )
+  GROUP BY player_id`;
 
 export type WrappedTotalsRow = {
   games: number;
@@ -108,6 +136,14 @@ export type WrappedPlayerRoleRow = {
   deaths: number;
   assists: number;
   duration_seconds: number;
+  best_kills: number;
+  ten_kill_games: number;
+  clean_games: number;
+};
+
+export type WrappedStreakRow = {
+  player_id: string;
+  best_win_streak: number;
 };
 
 export type WrappedChampionRow = {
@@ -145,6 +181,21 @@ function bestChampion(champions: readonly WrappedChampion[]): WrappedChampion | 
   return picked ? asWrappedChampion(picked) : null;
 }
 
+/** The worst of a player's tried champions, never the same one already called best. */
+function worstChampion(
+  champions: readonly WrappedChampion[],
+  best: WrappedChampion | null,
+): WrappedChampion | null {
+  const picked = champions
+    .filter((champion) => champion.games >= WRAPPED_BEST_CHAMPION_MIN_GAMES && champion.id !== best?.id)
+    .sort((a, b) =>
+      a.wins / a.games - b.wins / b.games ||
+      b.games - a.games ||
+      a.wins - b.wins ||
+      a.name.localeCompare(b.name))[0];
+  return picked ? asWrappedChampion(picked) : null;
+}
+
 type BucketPeak = { bucket: number; games: number };
 
 export function foldWrapped2026(input: {
@@ -152,6 +203,7 @@ export function foldWrapped2026(input: {
   buckets: readonly WrappedBucketRow[];
   roles: readonly WrappedPlayerRoleRow[];
   champions: readonly WrappedChampionRow[];
+  streaks: readonly WrappedStreakRow[];
 }): Wrapped2026 {
   const players = new Map<string, WrappedPlayer>();
   const playerChampions = new Map<string, Map<string, WrappedChampion>>();
@@ -172,6 +224,12 @@ export function foldWrapped2026(input: {
         roles: {},
         mostPlayed: null,
         best: null,
+        worst: null,
+        championPool: 0,
+        bestKills: 0,
+        tenKillGames: 0,
+        cleanGames: 0,
+        bestWinStreak: 0,
       };
       players.set(playerId, player);
     }
@@ -188,6 +246,9 @@ export function foldWrapped2026(input: {
     player.deaths += Number(row.deaths) || 0;
     player.assists += Number(row.assists) || 0;
     player.durationSeconds += Number(row.duration_seconds) || 0;
+    player.bestKills = Math.max(player.bestKills, Number(row.best_kills) || 0);
+    player.tenKillGames += Number(row.ten_kill_games) || 0;
+    player.cleanGames += Number(row.clean_games) || 0;
     player.roles[role] = (player.roles[role] ?? 0) + games;
     totalRoles[role] = (totalRoles[role] ?? 0) + games;
   }
@@ -232,8 +293,15 @@ export function foldWrapped2026(input: {
     const player = players.get(playerId);
     if (!player) continue;
     const champions = [...championMap.values()];
+    player.championPool = champions.length;
     player.mostPlayed = mostPlayedChampion(champions);
     player.best = bestChampion(champions);
+    player.worst = worstChampion(champions, player.best);
+  }
+
+  for (const row of input.streaks) {
+    const player = playerFor(row.player_id);
+    player.bestWinStreak = Math.max(player.bestWinStreak, Number(row.best_win_streak) || 0);
   }
 
   let peakMonth: BucketPeak | null = null;

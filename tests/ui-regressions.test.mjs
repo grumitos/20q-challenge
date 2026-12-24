@@ -87,11 +87,15 @@ test("puts Los Juegos de Gaspi behind the top-bar badge, reveals it once and inv
 test("lends the top-bar Gaspi door to Wrapped for its first 30 days", async () => {
   const { page, gaspiDoor, topBar } = await sources();
   // Wrapped takes the Gaspi door only while its 30-day launch window is open
-  // and the payload actually has a wrapped to scroll to.
+  // and the payload actually has a wrapped to open; the door opens the view
+  // through the page's callback instead of scrolling to a section.
   assert.match(topBar, /const showWrapped = hasWrapped && isWrapped2026Takeover\(now\);/);
-  assert.match(topBar, /\{showWrapped \? \(\s*<WrappedDoor onOpen=\{scrollToWrapped\} \/>\s*\) : \(\s*<GaspiDoor onOpen=\{onOpenGaspi\} \/>\s*\)\}/);
-  assert.match(topBar, /document\.getElementById\("wrapped"\)\?\.scrollIntoView\(\{ block: "start" \}\)/);
-  assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+hasWrapped=\{wrapped !== null\}\s+now=\{clockNow\}\s+\/>/);
+  assert.match(topBar, /\{showWrapped \? \(\s*<WrappedDoor onOpen=\{onOpenWrapped\} \/>\s*\) : \(\s*<GaspiDoor onOpen=\{onOpenGaspi\} \/>\s*\)\}/);
+  assert.doesNotMatch(topBar, /scrollToWrapped|getElementById\("wrapped"\)/);
+  assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+onOpenWrapped=\{openWrapped\}\s+hasWrapped=\{wrapped !== null\}\s+now=\{clockNow\}\s+\/>/);
+  assert.match(page, /const openWrapped = useCallback\(\(\) => setWrappedOpen\(true\), \[\]\);/);
+  assert.match(page, /const \[wrappedOpen, setWrappedOpen\] = useState\(false\);/);
+  assert.match(page, /gaspiOpen \? GASPI_TITLE : wrappedOpen \? WRAPPED_TITLE : "20Q Challenge"/);
   // The recap's door reuses the same button and liquid-gold rim, around its own W.
   assert.match(gaspiDoor, /export function WrappedDoor/);
   assert.match(gaspiDoor, /<Door onOpen=\{onOpen\} aria-label="Ir a Wrapped 2026">/);
@@ -583,7 +587,7 @@ test("keeps live edges full height and curved, shows weekly place arrows on rows
   // The wrapped is only added to the payload when present, and opens with a
   // cover, meta panels and a tiered roster instead of one flat grid.
   assert.match(page, /payload\?\.data\.wrapped && payload\.data\.wrapped\.totals\.games > 0/);
-  assert.match(wrapped, /<h2 id="wrapped-title">Wrapped 2026<\/h2>/);
+  assert.match(wrapped, /<Dialog\.Title className="wrapped__title">Wrapped 2026<\/Dialog\.Title>/);
   assert.match(wrapped, /className="wrapped__hero"/);
   assert.match(wrapped, /<p className="wrapped__kicker">El año en cifras<\/p>/);
   assert.doesNotMatch(css, /\.wrapped__kicker span/);
@@ -593,7 +597,33 @@ test("keeps live edges full height and curved, shows weekly place arrows on rows
   assert.match(wrapped, /<RoleBarList roleCounts=\{wrapped\.roles\}/);
   assert.match(wrapped, /mostPlayed\.id === best\.id/);
   assert.match(wrapped, /label="Más jugado y mejor"/);
+  assert.match(wrapped, /label="Peor campeón"/);
+  // Positions two and three carry the champion splash like the leader.
+  assert.match(wrapped, /const splash = lead \|\| podium \?/);
+  assert.match(css, /\.wrapped__player\.is-podium::after \{/);
+  // The extra per-player details and the trimmed leader keep the cards compact.
+  assert.match(wrapped, /className="wrapped__details"/);
+  assert.match(wrapped, /className="wrapped__feats"/);
+  assert.match(css, /\.wrapped__player\.is-lead \.wrapped__time b \{ font-size: 26px; \}/);
   assert.match(css, /\.wrapped__grid \{ display: grid; grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.wrapped__player\.is-lead \{[^}]*grid-column: 1 \/ -1;/);
   assert.match(css, /\.wrapped__player\.is-podium \{[^}]*grid-column: span 3;/);
+});
+
+test("opens Wrapped as its own full-screen dialog like Los Juegos de Gaspi", async () => {
+  const { page, wrapped, css } = await sources();
+  // It is no longer rendered inline at the foot of the page: the top-bar door
+  // opens a full-screen Radix dialog with a named title and an explicit way back.
+  assert.doesNotMatch(page, /<Wrapped\b/);
+  assert.match(page, /<WrappedDialog\s+open=\{wrappedOpen\}\s+wrapped=\{wrapped\}\s+standings=\{standings\}\s+version=\{version\}\s+onOpenChange=\{setWrappedOpen\}\s+\/>/);
+  assert.match(wrapped, /<Dialog\.Root open=\{open\} onOpenChange=\{onOpenChange\}>/);
+  assert.match(wrapped, /<Dialog\.Portal>/);
+  assert.match(wrapped, /<Dialog\.Overlay className="wrapped-overlay" \/>/);
+  assert.match(wrapped, /<Dialog\.Content\s+className="wrapped-dialog"\s+aria-describedby=\{undefined\}\s+onCloseAutoFocus=/);
+  // Radix wires its generated title id to aria-labelledby, so the title keeps no fixed id of its own.
+  assert.match(wrapped, /<Dialog\.Title className="wrapped__title">Wrapped 2026<\/Dialog\.Title>/);
+  assert.match(wrapped, /<Dialog\.Close className="wrapped__close">\s*Volver al ranking/);
+  assert.match(css, /\.wrapped-overlay \{[^}]*position: fixed; inset: 0;/);
+  assert.match(css, /\.wrapped-dialog \{[^}]*position: fixed; inset: 0;[^}]*overflow-y: auto;/);
+  assert.match(css, /\.wrapped__bar \{\s*position: sticky; top: 0;/);
 });

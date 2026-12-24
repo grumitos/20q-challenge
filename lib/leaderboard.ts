@@ -267,6 +267,12 @@ export type WrappedPlayer = {
   roles: Partial<Record<PlayerRole, number>>;
   mostPlayed: WrappedChampion | null;
   best: WrappedChampion | null;
+  worst: WrappedChampion | null;
+  championPool: number;
+  bestKills: number;
+  tenKillGames: number;
+  cleanGames: number;
+  bestWinStreak: number;
 };
 
 /** The 2026 year in numbers, resolved from the year's matches on the read path. */
@@ -766,7 +772,13 @@ function isWrappedPlayer(value: unknown): value is WrappedPlayer {
     isWrappedCount(value.durationSeconds) &&
     isWrappedRoleCounts(value.roles) &&
     (value.mostPlayed === null || isWrappedChampion(value.mostPlayed)) &&
-    (value.best === null || isWrappedChampion(value.best));
+    (value.best === null || isWrappedChampion(value.best)) &&
+    (value.worst === null || isWrappedChampion(value.worst)) &&
+    isWrappedCount(value.championPool) &&
+    isWrappedCount(value.bestKills) &&
+    isWrappedCount(value.tenKillGames) &&
+    isWrappedCount(value.cleanGames) &&
+    isWrappedCount(value.bestWinStreak);
 }
 
 function isWrapped2026(value: unknown): value is Wrapped2026 {

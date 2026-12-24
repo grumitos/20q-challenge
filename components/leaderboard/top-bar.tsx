@@ -9,7 +9,8 @@ import { GaspiDoor, WrappedDoor } from "./gaspi-door";
  * pulling the page back) and keep no "current" state, so nothing about them
  * follows the reader's scrolling. The stylesheet's `scroll-padding-top` and
  * `scroll-behavior` (off under reduced motion) decide where and how it lands.
- * During its first 30 days, Wrapped takes the Gaspi door's place.
+ * During its first 30 days, Wrapped takes the Gaspi door's place and opens
+ * its own full-screen view.
  */
 function goToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
   const target = document.getElementById(id);
@@ -18,14 +19,10 @@ function goToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
   target.scrollIntoView({ block: "start" });
 }
 
-/** The Wrapped sits at the page's foot, so its door scrolls like the section links. */
-function scrollToWrapped() {
-  document.getElementById("wrapped")?.scrollIntoView({ block: "start" });
-}
-
-export function TopBar({ liveCount, onOpenGaspi, hasWrapped, now }: {
+export function TopBar({ liveCount, onOpenGaspi, onOpenWrapped, hasWrapped, now }: {
   liveCount: number;
   onOpenGaspi: () => void;
+  onOpenWrapped: () => void;
   hasWrapped: boolean;
   now: number;
 }) {
@@ -60,7 +57,7 @@ export function TopBar({ liveCount, onOpenGaspi, hasWrapped, now }: {
           </span>
         ) : null}
         {showWrapped ? (
-          <WrappedDoor onOpen={scrollToWrapped} />
+          <WrappedDoor onOpen={onOpenWrapped} />
         ) : (
           <GaspiDoor onOpen={onOpenGaspi} />
         )}

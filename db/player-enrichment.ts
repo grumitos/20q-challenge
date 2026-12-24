@@ -22,12 +22,14 @@ import {
   WRAPPED_2026_START_MS,
   WRAPPED_PLAYER_CHAMPION_QUERY,
   WRAPPED_PLAYER_ROLE_QUERY,
+  WRAPPED_PLAYER_STREAK_QUERY,
   WRAPPED_TIME_BUCKETS_QUERY,
   WRAPPED_TOTALS_QUERY,
   foldWrapped2026,
   type WrappedBucketRow,
   type WrappedChampionRow,
   type WrappedPlayerRoleRow,
+  type WrappedStreakRow,
   type WrappedTotalsRow,
 } from "../lib/wrapped-2026";
 import type { TrackerD1 } from "./lp-tracker-store";
@@ -235,7 +237,7 @@ async function readLiveGames(d1: TrackerD1, playerIds: readonly string[], now: n
 /** The 2026 wrapped: bounded to the calendar year, absent when the read fails. */
 async function readWrapped2026(d1: TrackerD1): Promise<Wrapped2026 | null> {
   const range = [WRAPPED_2026_START_MS, WRAPPED_2026_END_MS] as const;
-  const [totals, buckets, roles, champions] = await Promise.all([
+  const [totals, buckets, roles, champions, streaks] = await Promise.all([
     d1.prepare(WRAPPED_TOTALS_QUERY)
       .bind(...range, ...range)
       .first<WrappedTotalsRow>(),
@@ -248,6 +250,9 @@ async function readWrapped2026(d1: TrackerD1): Promise<Wrapped2026 | null> {
     d1.prepare(WRAPPED_PLAYER_CHAMPION_QUERY)
       .bind(...range)
       .all<WrappedChampionRow>(),
+    d1.prepare(WRAPPED_PLAYER_STREAK_QUERY)
+      .bind(...range)
+      .all<WrappedStreakRow>(),
   ]);
   if (!totals || (Number(totals.games) || 0) <= 0) return null;
   return foldWrapped2026({
@@ -255,6 +260,7 @@ async function readWrapped2026(d1: TrackerD1): Promise<Wrapped2026 | null> {
     buckets: buckets.results ?? [],
     roles: roles.results ?? [],
     champions: champions.results ?? [],
+    streaks: streaks.results ?? [],
   });
 }
 

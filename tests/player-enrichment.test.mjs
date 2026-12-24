@@ -13,6 +13,7 @@ import {
   WRAPPED_2026_START_MS,
   WRAPPED_PLAYER_CHAMPION_QUERY,
   WRAPPED_PLAYER_ROLE_QUERY,
+  WRAPPED_PLAYER_STREAK_QUERY,
   WRAPPED_TIME_BUCKETS_QUERY,
   WRAPPED_TOTALS_QUERY,
   foldWrapped2026,
@@ -251,6 +252,7 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
   const buckets = db.prepare(WRAPPED_TIME_BUCKETS_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
   const roles = db.prepare(WRAPPED_PLAYER_ROLE_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
   const champions = db.prepare(WRAPPED_PLAYER_CHAMPION_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const streaks = db.prepare(WRAPPED_PLAYER_STREAK_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
 
   assert.deepEqual({ ...totals }, {
     games: 8,
@@ -261,7 +263,7 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
     assists: 40,
   });
 
-  const wrapped = foldWrapped2026({ totals, buckets, roles, champions });
+  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks });
   assert.equal(wrapped.year, 2026);
   assert.deepEqual(wrapped.time, {
     peakMonth: { month: 8, games: 7 },
@@ -279,6 +281,13 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
   // Three flawless Maokai games do not outrank five Ahri games in the year list.
   assert.equal(inti.best.id, "Ahri");
   assert.equal(inti.best.games, 5);
+  // Only one champion clears five games, so it is already the best, not also the worst.
+  assert.equal(inti.worst, null);
+  assert.equal(inti.championPool, 2);
+  assert.equal(inti.bestKills, 5);
+  assert.equal(inti.tenKillGames, 0);
+  assert.equal(inti.cleanGames, 2);
+  assert.equal(inti.bestWinStreak, 3);
   assert.equal(inti.roles.MIDDLE, 5);
   assert.equal(inti.roles.TOP, 3);
 
@@ -286,6 +295,49 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
   assert.equal(miqi.games, 2);
   assert.equal(miqi.mostPlayed.id, "Jinx");
   assert.equal(miqi.best, null);
+  assert.equal(miqi.worst, null);
+  assert.equal(miqi.championPool, 1);
+  assert.equal(miqi.bestKills, 4);
+  assert.equal(miqi.bestWinStreak, 1);
+});
+
+test("folds each player's worst champion and highlights from the 2026 rows", async () => {
+  const db = await migratedDatabase();
+  const insertMatch = (matchId, at, champion, kills, deaths, assists, won) => {
+    db.exec(`INSERT INTO ranked_matches (match_id, game_start_timestamp, duration_seconds, participants, recorded_at)
+             VALUES ('${matchId}', ${at}, 1800, '[]', ${at})`);
+    db.exec(`INSERT INTO player_match_stats (player_id, match_id, game_start_timestamp, champion_id, champion_name, kills, deaths, assists, won, role)
+             VALUES ('inti', '${matchId}', ${at}, '${champion}', '${champion}', ${kills}, ${deaths}, ${assists}, ${won ? 1 : 0}, 'MIDDLE')`);
+  };
+  // Five wins on Ahri, then six losses on Zed (one before five straight defeats
+  // with ten kills each): Zed is most played and the worst, Ahri the best, streak 5.
+  for (let index = 0; index < 5; index += 1) {
+    insertMatch(`WIN_${index}`, WRAPPED_2026_START_MS + index * 1_000, "Ahri", 2, 1, 4, true);
+    insertMatch(`LOSS_${index}`, WRAPPED_2026_START_MS + 100_000 + index * 1_000, "Zed", 10, 0, 2, false);
+  }
+  // A loss between the two runs keeps the early wins from joining the others.
+  insertMatch("BREAK", WRAPPED_2026_START_MS + 50_000, "Zed", 0, 1, 0, false);
+
+  const totals = db.prepare(WRAPPED_TOTALS_QUERY).get(
+    WRAPPED_2026_START_MS, WRAPPED_2026_END_MS, WRAPPED_2026_START_MS, WRAPPED_2026_END_MS,
+  );
+  const buckets = db.prepare(WRAPPED_TIME_BUCKETS_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const roles = db.prepare(WRAPPED_PLAYER_ROLE_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const champions = db.prepare(WRAPPED_PLAYER_CHAMPION_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const streaks = db.prepare(WRAPPED_PLAYER_STREAK_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks });
+  const inti = wrapped.players[0];
+
+  assert.equal(inti.games, 11);
+  assert.equal(inti.mostPlayed.id, "Zed");
+  assert.equal(inti.best.id, "Ahri");
+  assert.equal(inti.worst.id, "Zed");
+  assert.equal(inti.worst.games, 6);
+  assert.equal(inti.worst.wins, 0);
+  assert.equal(inti.bestKills, 10);
+  assert.equal(inti.tenKillGames, 5);
+  assert.equal(inti.bestWinStreak, 5);
+  assert.equal(inti.championPool, 2);
 });
 
 test("folds a champion whose name arrives split across rows into the year's totals once", () => {
@@ -297,6 +349,7 @@ test("folds a champion whose name arrives split across rows into the year's tota
       { player_id: "inti", champion_id: "Ahri", champion_name: "Ahri", games: 2, wins: 1 },
       { player_id: "inti", champion_id: "Ahri", champion_name: "Ahri (variante)", games: 1, wins: 1 },
     ],
+    streaks: [],
   });
   assert.equal(wrapped.players.length, 1);
   assert.equal(wrapped.players[0].mostPlayed?.id, "Ahri");
@@ -371,12 +424,13 @@ test("bounds every enrichment query so a reader's cost cannot grow with history"
     "WRAPPED_TIME_BUCKETS_QUERY",
     "WRAPPED_PLAYER_ROLE_QUERY",
     "WRAPPED_PLAYER_CHAMPION_QUERY",
+    "WRAPPED_PLAYER_STREAK_QUERY",
   ].map((name) => {
     const declaration = wrappedSource.indexOf(`export const ${name} = `);
     const start = wrappedSource.indexOf("`", declaration) + 1;
     return wrappedSource.slice(start, wrappedSource.indexOf("`;", start));
   });
-  assert.equal(wrappedQueries.length, 4);
+  assert.equal(wrappedQueries.length, 5);
   for (const query of wrappedQueries) {
     assert.ok(
       /\b(?:\w+\.)?game_start_timestamp >= \? AND (?:\w+\.)?game_start_timestamp < \?/.test(query),

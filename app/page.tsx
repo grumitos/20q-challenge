@@ -16,7 +16,7 @@ import { GASPI_TITLE, GaspiDialog, playHelicopter } from "../components/leaderbo
 import { Podium } from "../components/leaderboard/podium";
 import { Standings } from "../components/leaderboard/standings";
 import { TopBar } from "../components/leaderboard/top-bar";
-import { Wrapped } from "../components/leaderboard/wrapped";
+import { WRAPPED_TITLE, WrappedDialog } from "../components/leaderboard/wrapped";
 
 const LEADERBOARD_STORAGE_KEY = "20q-leaderboard-payload-v1";
 const LEADERBOARD_REFRESH_MS = 60_000;
@@ -76,6 +76,7 @@ export default function Home() {
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [gaspiOpen, setGaspiOpen] = useState(false);
   const [gaspiSeen, setGaspiSeen] = useState(false);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const reloadBoard = useRef<() => void>(() => undefined);
   const gaspiRevealSpent = useRef(false);
   const invasionTimer = useRef(0);
@@ -202,7 +203,12 @@ export default function Home() {
     setGaspiOpen(true);
   }, []);
 
-  const homeTitle = useCallback(() => (gaspiOpen ? GASPI_TITLE : "20Q Challenge"), [gaspiOpen]);
+  const openWrapped = useCallback(() => setWrappedOpen(true), []);
+
+  const homeTitle = useCallback(
+    () => (gaspiOpen ? GASPI_TITLE : wrappedOpen ? WRAPPED_TITLE : "20Q Challenge"),
+    [gaspiOpen, wrappedOpen],
+  );
 
   useEffect(() => {
     document.title = homeTitle();
@@ -214,7 +220,7 @@ export default function Home() {
   // longer set one, and this drops any that a bookmark or old tab still carries.
   useEffect(() => {
     const { hash, pathname, search } = window.location;
-    if (hash === "#duos" || hash === "#clasificacion") window.history.replaceState(null, "", `${pathname}${search}`);
+    if (hash === "#duos" || hash === "#clasificacion" || hash === "#wrapped") window.history.replaceState(null, "", `${pathname}${search}`);
   }, []);
 
   useEffect(() => {
@@ -268,6 +274,7 @@ export default function Home() {
           <TopBar
             liveCount={liveCount}
             onOpenGaspi={openGaspi}
+            onOpenWrapped={openWrapped}
             hasWrapped={wrapped !== null}
             now={clockNow}
           />
@@ -285,9 +292,6 @@ export default function Home() {
                 <Podium standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 <Standings standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 {payload?.data.duos?.length ? <Duos duos={payload.data.duos} players={standings} version={version} /> : null}
-                {wrapped ? (
-                  <Wrapped wrapped={wrapped} standings={standings} version={version} />
-                ) : null}
               </>
             )}
           </main>
@@ -301,6 +305,15 @@ export default function Home() {
             </nav>
           </footer>
           <GaspiDialog open={gaspiOpen} seen={gaspiSeen} onOpenChange={setGaspiOpen} />
+          {wrapped ? (
+            <WrappedDialog
+              open={wrappedOpen}
+              wrapped={wrapped}
+              standings={standings}
+              version={version}
+              onOpenChange={setWrappedOpen}
+            />
+          ) : null}
         </Tooltip.Provider>
       </MotionConfig>
     </LazyMotion>
