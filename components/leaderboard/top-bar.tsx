@@ -19,15 +19,16 @@ function goToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
   target.scrollIntoView({ block: "start" });
 }
 
-export function TopBar({ liveCount, onOpenGaspi, onOpenWrapped, hasWrapped, now }: {
+export function TopBar({ liveCount, onOpenGaspi, onOpenWrapped, now }: {
   liveCount: number;
   onOpenGaspi: () => void;
   onOpenWrapped: () => void;
-  hasWrapped: boolean;
   now: number;
 }) {
   const liveText = liveCount === 1 ? "1 jugador in-game" : `${liveCount} jugadores in-game`;
-  const showWrapped = hasWrapped && isWrapped2026Takeover(now);
+  // The takeover is decided by the clock alone, not by whether the payload has
+  // arrived: the prerendered bar already wears the W door, so Gaspi never flashes.
+  const showWrapped = isWrapped2026Takeover(now);
 
   return (
     // While someone plays, a phone's bar gives the section links' room to the live count.

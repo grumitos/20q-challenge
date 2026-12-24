@@ -275,7 +275,6 @@ export default function Home() {
             liveCount={liveCount}
             onOpenGaspi={openGaspi}
             onOpenWrapped={openWrapped}
-            hasWrapped={wrapped !== null}
             now={clockNow}
           />
           <main className="page" aria-busy={pending && !unreachable}>

@@ -85,14 +85,17 @@ test("puts Los Juegos de Gaspi behind the top-bar badge, reveals it once and inv
 });
 
 test("lends the top-bar Gaspi door to Wrapped for its first 30 days", async () => {
-  const { page, gaspiDoor, topBar } = await sources();
+  const { page, gaspiDoor, topBar, css } = await sources();
   // Wrapped takes the Gaspi door only while its 30-day launch window is open
   // and the payload actually has a wrapped to open; the door opens the view
   // through the page's callback instead of scrolling to a section.
-  assert.match(topBar, /const showWrapped = hasWrapped && isWrapped2026Takeover\(now\);/);
+  assert.match(topBar, /const showWrapped = isWrapped2026Takeover\(now\);/);
+  assert.doesNotMatch(topBar, /hasWrapped/);
   assert.match(topBar, /\{showWrapped \? \(\s*<WrappedDoor onOpen=\{onOpenWrapped\} \/>\s*\) : \(\s*<GaspiDoor onOpen=\{onOpenGaspi\} \/>\s*\)\}/);
   assert.doesNotMatch(topBar, /scrollToWrapped|getElementById\("wrapped"\)/);
-  assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+onOpenWrapped=\{openWrapped\}\s+hasWrapped=\{wrapped !== null\}\s+now=\{clockNow\}\s+\/>/);
+  assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+onOpenWrapped=\{openWrapped\}\s+now=\{clockNow\}\s+\/>/);
+  assert.match(css, /\.brand__icon \{[^}]*background: url\("\/deadlock-icon\.webp"\) center \/ contain no-repeat;/);
+  assert.doesNotMatch(css, /deadlock-icon\.svg/);
   assert.match(page, /const openWrapped = useCallback\(\(\) => setWrappedOpen\(true\), \[\]\);/);
   assert.match(page, /const \[wrappedOpen, setWrappedOpen\] = useState\(false\);/);
   assert.match(page, /gaspiOpen \? GASPI_TITLE : wrappedOpen \? WRAPPED_TITLE : "20Q Challenge"/);
@@ -589,8 +592,8 @@ test("keeps live edges full height and curved, shows weekly place arrows on rows
   assert.match(page, /payload\?\.data\.wrapped && payload\.data\.wrapped\.totals\.games > 0/);
   assert.match(wrapped, /<Dialog\.Title className="wrapped__title">Wrapped 2026<\/Dialog\.Title>/);
   assert.match(wrapped, /className="wrapped__hero"/);
-  assert.match(wrapped, /<p className="wrapped__kicker">El año en cifras<\/p>/);
-  assert.doesNotMatch(css, /\.wrapped__kicker span/);
+  assert.doesNotMatch(wrapped, /El año en cifras|wrapped__kicker/);
+  assert.doesNotMatch(css, /\.wrapped__kicker/);
   assert.match(wrapped, /championSplashUrl\(coverChampion\.id\)/);
   assert.match(wrapped, /className="wrapped__meta"/);
   assert.match(wrapped, /<ChampionBars champions=\{topChampions\} version=\{version\}/);
@@ -649,14 +652,50 @@ test("links the Wrapped's best games to League of Graphs and animates its entran
   assert.match(css, /\.wrapped-dialog\[data-state="open"\] \.wrapped__player \{/);
   assert.match(css, /\.wrapped-dialog\[data-state="open"\] \.wrapped__volume i \{[^}]*animation: wrapped-bar-fill/);
   assert.match(css, /\.wrapped-dialog\[data-state="open"\] :is\(\.wr-track__season, \.role-list__bar i\) \{[^}]*animation: wrapped-bar-fill/);
-  // Counters climb from zero with reduced-motion respected in JS, keep the
-  // settled width in an overlapping ghost cell and expose the final figure.
+  // Counters climb from zero with reduced-motion respected in JS, freeze the
+  // settled width on the single live inline-block (no duplicate ghost figure)
+  // and expose the final figure to assistive tech.
   assert.match(wrapped, /function AnimatedNumber\(/);
   assert.match(wrapped, /prefers-reduced-motion: reduce/);
-  assert.match(css, /\.countup \{[^}]*display: inline-grid;[^}]*\}/);
-  assert.match(css, /\.countup > :is\(\.countup__ghost, \.countup__live\) \{ grid-area: 1 \/ 1; \}/);
-  assert.match(css, /\.countup__ghost \{ visibility: hidden; \}/);
+  assert.doesNotMatch(wrapped, /countup__ghost/);
+  assert.match(wrapped, /node\.style\.minWidth = `\$\{settledWidth\}px`;/);
+  assert.match(wrapped, /return <span ref=\{live\} className="countup">\{format\(0\)\}<\/span>;/);
+  assert.doesNotMatch(wrapped, /countup__live|sr-only.*finalText/);
+  assert.match(css, /\.countup \{ display: inline-block; vertical-align: baseline; font-variant-numeric: tabular-nums; white-space: nowrap; \}/);
+  assert.doesNotMatch(css, /countup__ghost|countup__live/);
   assert.match(css, /\.wrapped__link:hover svg \{/);
   // Reduced motion shows the view settled, without delayed entrances or bars.
   assert.match(css, /\.wrapped-overlay, \.wrapped-dialog, \.wrapped__hero,[\s\S]*animation: none !important;/);
+});
+
+test("shows each player's kills, deaths and assists with their share of the group totals", async () => {
+  const { wrapped, css } = await sources();
+  assert.match(wrapped, /function ShareCell\(/);
+  assert.match(wrapped, /totals: Pick<Wrapped2026\["totals"\], "kills" \| "deaths" \| "assists">;/);
+  assert.match(wrapped, /<ShareCell label="Kills" value=\{entry\.kills\} total=\{totals\.kills\}/);
+  assert.match(wrapped, /<ShareCell label="Muertes" value=\{entry\.deaths\} total=\{totals\.deaths\}/);
+  assert.match(wrapped, /<ShareCell label="Asistencias" value=\{entry\.assists\} total=\{totals\.assists\}/);
+  assert.match(wrapped, /value=\{\(value \/ total\) \* 100\} format=\{formatPercent\}/);
+  assert.match(wrapped, /className="wrapped__totals"/);
+  assert.match(wrapped, /totals=\{totals\}/);
+  // Every card section uses fixed tracks, so figures and champion counts never
+  // add or drop a row from one card to the next.
+  assert.match(css, /\.wrapped__player-stats \{[^}]*display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__totals \{[^}]*display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__details \{[^}]*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /@container wrapped-card \(min-width: 460px\) \{\s*\.wrapped__details \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /\.wrapped__champs \{[^}]*display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__player \{[^}]*container: wrapped-card \/ inline-size;/);
+  assert.match(css, /"stats champs"\s*"totals champs"\s*"details champs"/);
+  assert.match(css, /"stats" "totals" "details"/);
+  // The separator belongs between feature phrases, not inside each nested
+  // count-up span next to its figure.
+  assert.match(css, /\.wrapped__feats > span:not\(:last-child\)::after \{ content: "·";/);
+  assert.doesNotMatch(css, /\.wrapped__feats span:not\(/);
+  // The combat line is plain inline text with real spaces around labels and
+  // separators, so it wraps and copies as one sentence.
+  assert.match(css, /\.wrapped__combat \{[^}]*line-height: 1\.55;/);
+  assert.doesNotMatch(css, /\.wrapped__combat \{[^}]*display: flex;/);
+  assert.match(wrapped, /wrapped__combat-sep" aria-hidden="true"> · <\/span>/);
+  assert.match(wrapped, /K \/ D \/ A\{" "\}/);
 });

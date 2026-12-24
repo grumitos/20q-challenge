@@ -52,7 +52,16 @@ test("server-renders the 20Q Challenge dashboard", async () => {
   assert.match(html, /<html lang="es">/i);
   assert.match(html, /<title>20Q Challenge<\/title>/i);
   assert.match(html, /20Q Challenge/);
-  assert.match(html, /Abrir LOS JUEGOS DE GASPI/i);
+  // The first frame already wears the door the clock calls for, before any
+  // payload arrives, so Gaspi never flashes during Wrapped's 30-day takeover.
+  const now = Date.now();
+  const takeover = now >= Date.UTC(2026, 11, 24, 5) && now < Date.UTC(2027, 0, 23, 5);
+  if (takeover) {
+    assert.match(html, /Ir a Wrapped 2026/i);
+    assert.doesNotMatch(html, /Abrir LOS JUEGOS DE GASPI/i);
+  } else {
+    assert.match(html, /Abrir LOS JUEGOS DE GASPI/i);
+  }
   assert.match(html, /Top 3 del ranking/);
   assert.match(html, /Resto de la clasificación/);
   assert.match(html, /Ir al ranking/);
@@ -124,6 +133,8 @@ test("ships the finished product assets without starter dependencies", async () 
   );
   await access(new URL("../public/favicon.png", import.meta.url));
   await access(new URL("../public/brand-logo.webp", import.meta.url));
+  await access(new URL("../public/deadlock-icon.webp", import.meta.url));
+  await assert.rejects(access(new URL("../public/deadlock-icon.svg", import.meta.url)));
   await access(new URL("../public/og.jpg", import.meta.url));
 
   await assert.rejects(access(new URL("../app/_sites-preview", import.meta.url)));

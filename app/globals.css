@@ -248,13 +248,12 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
 /* The "20" is drawn, not typeset, so brand.tsx can morph its outline into Deadlock's; the
    box is sized in em from the outline's units and sits on the text's baseline. */
 .brand__num { flex: none; overflow: visible; fill: currentColor; }
-/* The logo and Deadlock's wheel (a mask, so it takes the title's ink) trade places with a quick fade. */
+/* The logo and Deadlock's mark trade places with a quick fade in the same 28px slot. */
 .brand__mark { position: relative; flex: none; width: 28px; height: 28px; }
 .brand__mark > * { position: absolute; inset: 0; transition: opacity var(--switch) var(--ease-soft); }
 .brand__icon {
-  opacity: 0; background: var(--text);
-  -webkit-mask: url("/deadlock-icon.svg") center / contain no-repeat;
-  mask: url("/deadlock-icon.svg") center / contain no-repeat;
+  opacity: 0; border-radius: 8px;
+  background: url("/deadlock-icon.webp") center / contain no-repeat;
 }
 .brand.is-swapped .brand__logo { opacity: 0; }
 .brand.is-swapped .brand__icon { opacity: 1; }
@@ -1092,20 +1091,16 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
     linear-gradient(0deg, color-mix(in srgb, var(--surface) 86%, transparent), transparent 45%);
 }
 .wrapped__hero-lead, .wrapped__rhythm { position: relative; z-index: 1; }
-.wrapped__kicker {
-  display: flex; align-items: center; gap: 8px; margin: 0;
-  color: var(--text-3); font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-}
-.wrapped__hero-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px clamp(28px, 5vw, 64px); margin: 12px 0 0; }
+.wrapped__hero-stats { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px clamp(28px, 5vw, 64px); margin: 0; }
 .wrapped__hero-stats dt { color: var(--text-3); font-size: 12px; }
 .wrapped__hero-stats dd {
   margin: 2px 0 0; color: var(--text);
   font-size: clamp(34px, 4.2vw, 52px); font-weight: 500; line-height: .98; letter-spacing: -.03em; white-space: nowrap;
 }
 .wrapped__hero-stats dd small { margin-left: 2px; color: var(--text-2); font-size: .4em; font-weight: 400; letter-spacing: 0; }
-.wrapped__combat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 12px 0 0; color: var(--text-3); font-size: 12px; }
+.wrapped__combat { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.55; }
 .wrapped__combat b { color: var(--text-2); font-size: 13px; font-weight: 500; }
-.wrapped__combat-sep { color: var(--text-4); }
+.wrapped__combat-sep { margin-inline: 3px; color: var(--text-4); }
 .wrapped__rhythm { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .wrapped__rhythm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 24px; margin: 10px 0 0; }
 .wrapped__rhythm-grid dt { color: var(--text-3); font-size: 12px; }
@@ -1134,6 +1129,7 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped__player {
   --halo: var(--surface);
   --wrapped-medal: var(--line-strong);
+  container: wrapped-card / inline-size;
   position: relative;
   grid-column: span 2;
   display: flex; flex-direction: column; gap: 8px;
@@ -1165,6 +1161,7 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
     "head head"
     "volume volume"
     "stats champs"
+    "totals champs"
     "details champs"
     "feats champs";
   align-items: center; gap: 8px 24px;
@@ -1223,13 +1220,26 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped__player:not(.is-lead):not(.is-podium) .wrapped__time-label { display: none; }
 .wrapped__volume { grid-area: volume; display: block; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .wrapped__volume i { display: block; height: 100%; border-radius: 2px; background: color-mix(in srgb, var(--wrapped-medal) 65%, #6b6d76); }
-.wrapped__player-stats { grid-area: stats; display: flex; flex-wrap: wrap; gap: 5px 18px; margin: 0; }
+/* Every section of a card occupies fixed tracks, so changing figures or a
+   third champion never adds or drops a row: three stats, three share cells,
+   four details (two rows of two; one row of four on wide cards) and three
+   champion tiles. */
+.wrapped__player-stats { grid-area: stats; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; margin: 0; }
 .wrapped__player-stats > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.wrapped__player-stats dt { color: var(--text-3); font-size: 10.5px; }
+.wrapped__player-stats dt { color: var(--text-3); font-size: 10.5px; white-space: nowrap; }
 .wrapped__player-stats dd { margin: 0; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
 .wrapped__player.is-lead .wrapped__player-stats dd,
 .wrapped__player.is-podium .wrapped__player-stats dd { font-size: 14px; }
-.wrapped__details { grid-area: details; display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 0; }
+/* Each player's raw kills, deaths and assists with the share of the group's
+   same total beneath the label; the figure is the season count and the muted
+   share its contribution to the global line in the cover. */
+.wrapped__totals { grid-area: totals; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; margin: 0; }
+.wrapped__totals > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wrapped__totals dt { color: var(--text-3); font-size: 10px; line-height: 1.25; white-space: nowrap; }
+.wrapped__totals dd { display: flex; align-items: baseline; gap: 4px; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; }
+.wrapped__totals dd b { color: var(--text); font-weight: 500; }
+.wrapped__totals dd small { color: var(--text-3); font-size: 10px; font-weight: 400; }
+.wrapped__details { grid-area: details; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin: 0; }
 .wrapped__details > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .wrapped__details dt { color: var(--text-3); font-size: 10px; white-space: nowrap; }
 .wrapped__details dd { margin: 0; color: var(--text-2); font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -1237,26 +1247,49 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   grid-area: feats; display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0;
   color: var(--text-3); font-size: 10.5px; line-height: 1.35;
 }
-.wrapped__feats span { white-space: nowrap; }
-.wrapped__feats span:not(:last-child)::after { content: "·"; margin-left: 6px; color: var(--text-4); }
+.wrapped__feats > span { white-space: nowrap; }
+.wrapped__feats > span:not(:last-child)::after { content: "·"; margin-left: 6px; color: var(--text-4); }
 .wrapped__feats b { color: var(--text-2); font-weight: 500; }
-.wrapped__champs { grid-area: champs; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; align-items: center; }
-.wrapped__player.is-lead .wrapped__champs { justify-content: flex-end; max-width: 460px; }
+.wrapped__champs { grid-area: champs; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: stretch; min-width: 0; }
+.wrapped__player.is-lead .wrapped__champs { max-width: 460px; }
 .wrapped__champ {
-  display: inline-flex; align-items: center; gap: 7px;
-  max-width: 100%; min-width: 0;
-  padding: 3px 8px 3px 4px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  max-width: 100%; min-width: 0; height: 100%;
+  padding: 4px 4px 5px;
   border: 1px solid var(--line); border-radius: 8px;
   background: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 .wrapped__champ.is-worst { border-color: color-mix(in srgb, var(--loss) 28%, var(--line)); }
 .wrapped__champ.is-worst .wrapped__champ-label { color: color-mix(in srgb, var(--loss) 68%, var(--text-3)); }
 .wrapped__champ .portrait { flex: none; border-radius: 5px; }
-.wrapped__champ-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.wrapped__champ-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-.wrapped__champ-top b { font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.wrapped__champ-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; width: 100%; }
+.wrapped__champ-top { display: flex; flex-direction: column; gap: 0; min-width: 0; width: 100%; }
+.wrapped__champ-top b { max-width: 100%; overflow: hidden; font-size: 11.5px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .wrapped__champ-top small { color: var(--text-3); font-size: 10px; line-height: 1.2; white-space: nowrap; }
-.wrapped__champ-label { color: var(--text-3); font-size: 10px; line-height: 1.2; white-space: nowrap; }
+.wrapped__champ-label { max-width: 100%; overflow: hidden; color: var(--text-3); font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+/* Narrow tiles step their type down a touch so champion names and labels
+   stay whole instead of ellipsizing on phones. */
+@container wrapped-card (max-width: 310px) {
+  .wrapped__champ { padding: 4px 3px 5px; }
+  .wrapped__champ-top b { font-size: 10.5px; }
+  .wrapped__champ-top small, .wrapped__champ-label { font-size: 9px; }
+}
+@container wrapped-card (max-width: 250px) {
+  .wrapped__champ { padding: 4px 1px 5px; }
+  .wrapped__champ-top b { font-size: 10px; }
+  .wrapped__champ-top small, .wrapped__champ-label { font-size: 8px; }
+}
+/* A wide card (the leader, or a podium beside it on desktop) has room for
+   all four details in one row and the champion chips in their horizontal form. */
+@container wrapped-card (min-width: 460px) {
+  .wrapped__details { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wrapped__champs { display: flex; flex-wrap: nowrap; gap: 6px; }
+  .wrapped__player.is-lead .wrapped__champs { justify-content: flex-end; }
+  .wrapped__champ { flex: 0 1 auto; min-width: 0; flex-direction: row; align-items: center; gap: 7px; padding: 3px 8px 3px 4px; }
+  .wrapped__champ-top { flex-direction: row; align-items: baseline; gap: 0 6px; }
+  .wrapped__champ-top b { flex: 0 1 auto; min-width: 0; font-size: 12px; }
+  .wrapped__champ-top small { flex: none; }
+}
 
 /* The view arrives in beats: hero, panels, then each card a step after the last,
    while the bars fill from the left and the cover art settles into place. */
@@ -1277,12 +1310,10 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   animation: wrapped-bar-fill .85s var(--ease) both;
   animation-delay: calc(200ms + var(--wrapped-order, 0) * 40ms);
 }
-/* A climbing figure keeps the settled text's width in its own cell, so the
-   digits growing to the right never nudge the row around them. */
-.countup { display: inline-grid; align-items: baseline; vertical-align: baseline; font-variant-numeric: tabular-nums; }
-.countup > :is(.countup__ghost, .countup__live) { grid-area: 1 / 1; }
-.countup__ghost { visibility: hidden; }
-.countup__live { font-variant-numeric: tabular-nums; }
+/* A climbing figure is a single inline-block whose settled width is frozen on
+   the live node before the digits move, so the row never shifts and there is
+   no duplicate figure in the DOM. */
+.countup { display: inline-block; vertical-align: baseline; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The best-game and longest-game figures open the match on League of Graphs. */
 .wrapped__link {
   display: inline-flex; align-items: center; gap: 3px;
@@ -1631,15 +1662,15 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   .wrapped__player.is-lead {
     grid-column: auto;
     grid-template-columns: 1fr;
-    grid-template-areas: "head" "volume" "stats" "details" "feats" "champs";
+    grid-template-areas: "head" "volume" "stats" "totals" "details" "feats" "champs";
     gap: 8px; padding: 14px 15px 15px;
   }
   .wrapped__player.is-podium { padding: 14px 15px 15px; }
-  .wrapped__player.is-lead .wrapped__champs { justify-content: flex-start; max-width: none; }
+  .wrapped__player.is-lead .wrapped__champs { max-width: none; }
   .wrapped__player.is-lead .wrapped__player-head { gap: 8px; }
   .wrapped__player.is-lead .wrapped__time-label { display: none; }
   .wrapped__player.is-lead .wrapped__time b { font-size: 24px; }
-  .wrapped__details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .wrapped__details { gap: 6px 12px; }
   .pcard.place-2 .pcard__art, .pcard.place-3 .pcard__art { height: 72px; }
   .pcard.place-2 .place-chip, .pcard.place-3 .place-chip { top: 12px; min-width: 26px; height: 26px; padding-inline: 8px; }
   .pcard.place-2 .pcard__identity, .pcard.place-3 .pcard__identity { margin-top: -22px; }
@@ -1711,6 +1742,10 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   .wrapped__player.is-podium .wrapped__time-label { display: none; }
   .wrapped__player.is-lead .wrapped__time b { font-size: 22px; }
   .wrapped__player.is-podium .wrapped__time b { font-size: 22px; }
+  .wrapped__player-stats, .wrapped__totals { gap: 4px 8px; }
+  .wrapped__details { gap: 5px 8px; }
+  .wrapped__details dd { font-size: 11.5px; }
+  .wrapped__champs { gap: 4px; }
   .wrapped__player:not(.is-lead) { padding: 12px 13px 13px; }
   .wrapped__player:not(.is-lead) .wrapped__player-head { gap: 8px; }
   .wrapped__player:not(.is-lead) .wrapped__who strong { font-size: 13px; }

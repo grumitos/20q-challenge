@@ -70,8 +70,9 @@ function kdaValue(kills: number, deaths: number, assists: number) {
 /**
  * A number that climbs to its value when the view opens, and to its new value
  * when a refresh moves it. Direct DOM writes keep a roster of counters cheap;
- * the final figure sits invisibly in the same grid cell so the layout never
- * shifts while the digits climb, and the accessible text is the settled one.
+ * the settled figure's width is frozen on the live inline-block so the row
+ * never shifts while the digits climb. There is only one text node: no ghost
+ * copy and no hidden twin, so copied text and assistive tech read it once.
  */
 function AnimatedNumber({ value, format, delay = 0, duration = COUNT_DURATION_MS }: {
   value: number;
@@ -82,7 +83,6 @@ function AnimatedNumber({ value, format, delay = 0, duration = COUNT_DURATION_MS
   const live = useRef<HTMLSpanElement>(null);
   const from = useRef(0);
   const formatRef = useRef(format);
-  const finalText = format(value);
 
   useLayoutEffect(() => {
     formatRef.current = format;
@@ -96,6 +96,14 @@ function AnimatedNumber({ value, format, delay = 0, duration = COUNT_DURATION_MS
       from.current = value;
       node.textContent = formatRef.current(value);
     };
+    // Measure the settled text in the live node before paint, then keep at
+    // least that width while it climbs from its previous value.
+    const previous = node.textContent;
+    node.style.minWidth = "";
+    node.textContent = formatRef.current(value);
+    const settledWidth = node.getBoundingClientRect().width;
+    node.style.minWidth = `${settledWidth}px`;
+    node.textContent = previous ?? formatRef.current(start);
     if (start === value || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       finish();
       return;
@@ -119,12 +127,31 @@ function AnimatedNumber({ value, format, delay = 0, duration = COUNT_DURATION_MS
     return () => cancelAnimationFrame(frame);
   }, [value, delay, duration]);
 
+  return <span ref={live} className="countup">{format(0)}</span>;
+}
+
+/** One of a player's year totals with its share of the group's same total. */
+function ShareCell({ label, value, total, delay }: {
+  label: string;
+  value: number;
+  total: number;
+  delay: number;
+}) {
   return (
-    <span className="countup">
-      <span className="countup__ghost" aria-hidden="true">{finalText}</span>
-      <span ref={live} className="countup__live" aria-hidden="true">{format(0)}</span>
-      <span className="sr-only">{finalText}</span>
-    </span>
+    <div>
+      <dt>{label}</dt>
+      <dd className="mono">
+        <b><AnimatedNumber value={value} format={formatCount} delay={delay} /></b>
+        <small>
+          {total > 0 ? (
+            <>
+              <AnimatedNumber value={(value / total) * 100} format={formatPercent} delay={delay + 25} />
+              <span className="sr-only"> del total del grupo</span>
+            </>
+          ) : "—"}
+        </small>
+      </dd>
+    </div>
   );
 }
 
@@ -174,12 +201,13 @@ function ChampionSet({ entry, version }: { entry: WrappedPlayer; version: string
   );
 }
 
-function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds }: {
+function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds, totals }: {
   entry: WrappedPlayer;
   player: PlayerSnapshot | undefined;
   version: string;
   place: number;
   maxDurationSeconds: number;
+  totals: Pick<Wrapped2026["totals"], "kills" | "deaths" | "assists">;
 }) {
   const mainRole = roleShares(entry.roles)[0];
   const name = player ? firstName(player.gameName) : entry.playerId;
@@ -236,6 +264,15 @@ function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds }
           <dt>KDA</dt>
           <dd className="mono"><AnimatedNumber value={kdaValue(entry.kills, entry.deaths, entry.assists)} format={formatOneDecimal} delay={baseDelay + 120} /></dd>
         </div>
+      </dl>
+      <dl
+        className="wrapped__totals"
+        aria-label={`Kills, muertes y asistencias de ${name} y su aporte al total del grupo`}
+        title={`Aporte de ${name} al total del grupo · porcentaje del conteo global`}
+      >
+        <ShareCell label="Kills" value={entry.kills} total={totals.kills} delay={baseDelay + 140} />
+        <ShareCell label="Muertes" value={entry.deaths} total={totals.deaths} delay={baseDelay + 175} />
+        <ShareCell label="Asistencias" value={entry.assists} total={totals.assists} delay={baseDelay + 210} />
       </dl>
       <dl className="wrapped__details">
         <div>
@@ -347,7 +384,6 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
                   <img className="wrapped__hero-art" src={championSplashUrl(coverChampion.id)} alt="" aria-hidden="true" decoding="async" fetchPriority="high" />
                 ) : null}
                 <div className="wrapped__hero-lead">
-                  <p className="wrapped__kicker">El año en cifras</p>
                   <dl className="wrapped__hero-stats">
                     <div>
                       <dt>Tiempo de juego</dt>
@@ -359,23 +395,24 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
                     </div>
                   </dl>
                   <p className="wrapped__combat">
-                    <span>KDA del grupo <b className="mono"><AnimatedNumber value={kdaValue(totals.kills, totals.deaths, totals.assists)} format={formatOneDecimal} delay={180} /></b></span>
-                    <span className="wrapped__combat-sep" aria-hidden="true">·</span>
-                    <span>
-                      K / D / A <b className="mono">
-                        <AnimatedNumber value={totals.kills} format={formatCount} delay={210} />
-                        {" / "}
-                        <AnimatedNumber value={totals.deaths} format={formatCount} delay={240} />
-                        {" / "}
-                        <AnimatedNumber value={totals.assists} format={formatCount} delay={270} />
-                      </b>
-                    </span>
-                    <span className="wrapped__combat-sep" aria-hidden="true">·</span>
-                    <span>Duración media <b className="mono">
+                    KDA del grupo{" "}
+                    <b className="mono"><AnimatedNumber value={kdaValue(totals.kills, totals.deaths, totals.assists)} format={formatOneDecimal} delay={180} /></b>
+                    <span className="wrapped__combat-sep" aria-hidden="true"> · </span>
+                    K / D / A{" "}
+                    <b className="mono">
+                      <AnimatedNumber value={totals.kills} format={formatCount} delay={210} />
+                      {" / "}
+                      <AnimatedNumber value={totals.deaths} format={formatCount} delay={240} />
+                      {" / "}
+                      <AnimatedNumber value={totals.assists} format={formatCount} delay={270} />
+                    </b>
+                    <span className="wrapped__combat-sep" aria-hidden="true"> · </span>
+                    Duración media{" "}
+                    <b className="mono">
                       {totals.games > 0
                         ? <AnimatedNumber value={totals.durationSeconds / totals.games} format={formatLongDuration} delay={300} />
                         : "—"}
-                    </b></span>
+                    </b>
                   </p>
                 </div>
                 <section className="wrapped__rhythm" aria-label="Ritmo del año">
@@ -457,6 +494,7 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
                       version={version}
                       place={index + 1}
                       maxDurationSeconds={maxDurationSeconds}
+                      totals={totals}
                     />
                   ))}
                 </div>
