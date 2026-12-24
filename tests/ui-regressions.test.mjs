@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import {
+  isWrapped2026Takeover,
+  WRAPPED_2026_TAKEOVER_END_MS,
+  WRAPPED_2026_TAKEOVER_START_MS,
+} from "../lib/wrapped-2026.ts";
 
 // Source-level contracts for behaviour that has no DOM harness here. They name
 // what must stay true, not how a line is spelled; a CRLF checkout (the Windows
@@ -79,6 +84,29 @@ test("puts Los Juegos de Gaspi behind the top-bar badge, reveals it once and inv
   assert.match(css, /\.gaspi\.is-seen \.gaspi__letter \{ animation: none; \}/);
 });
 
+test("lends the top-bar Gaspi door to Wrapped for its first 30 days", async () => {
+  const { page, gaspiDoor, topBar } = await sources();
+  // Wrapped takes the Gaspi door only while its 30-day launch window is open
+  // and the payload actually has a wrapped to scroll to.
+  assert.match(topBar, /const showWrapped = hasWrapped && isWrapped2026Takeover\(now\);/);
+  assert.match(topBar, /\{showWrapped \? \(\s*<WrappedDoor onOpen=\{scrollToWrapped\} \/>\s*\) : \(\s*<GaspiDoor onOpen=\{onOpenGaspi\} \/>\s*\)\}/);
+  assert.match(topBar, /document\.getElementById\("wrapped"\)\?\.scrollIntoView\(\{ block: "start" \}\)/);
+  assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+hasWrapped=\{wrapped !== null\}\s+now=\{clockNow\}\s+\/>/);
+  // The recap's door reuses the same button and liquid-gold rim, around its own W.
+  assert.match(gaspiDoor, /export function WrappedDoor/);
+  assert.match(gaspiDoor, /<Door onOpen=\{onOpen\} aria-label="Ir a Wrapped 2026">/);
+  assert.match(gaspiDoor, /<span className="gaspi-mark" aria-hidden="true">W<\/span>/);
+  assert.match(gaspiDoor, /<span className="gaspi-button__label">Wrapped<\/span>/);
+  assert.match(gaspiDoor, /<span className="gaspi-button__edition mono">2026<\/span>/);
+  // The 30 days run from launch (24 Dec 2026, Lima midnight), then Gaspi returns.
+  assert.equal(WRAPPED_2026_TAKEOVER_START_MS, Date.UTC(2026, 11, 24, 5));
+  assert.equal(WRAPPED_2026_TAKEOVER_END_MS - WRAPPED_2026_TAKEOVER_START_MS, 30 * 24 * 60 * 60 * 1_000);
+  assert.equal(isWrapped2026Takeover(WRAPPED_2026_TAKEOVER_START_MS - 1), false);
+  assert.equal(isWrapped2026Takeover(WRAPPED_2026_TAKEOVER_START_MS), true);
+  assert.equal(isWrapped2026Takeover(WRAPPED_2026_TAKEOVER_END_MS - 1), true);
+  assert.equal(isWrapped2026Takeover(WRAPPED_2026_TAKEOVER_END_MS), false);
+});
+
 test("sends Papipu to respawn after the curfew and ticks while anyone is counting", async () => {
   const { page, primitives, standings, podium } = await sources();
   assert.match(page, /papipuRespawnSeconds\(clockNow\)/);
@@ -121,8 +149,15 @@ test("puts Papipu's whole card or row out of reach while the curfew clock runs",
 
 test("rotates a playful tab title while the page is away, one line at a time", async () => {
   const { page } = await sources();
-  assert.match(page, /"Papipu ya son las 11"/);
+  // 14 is one more dynamic tab title, on its own line beside the playful ones.
+  const bag = page.match(/const awayTabTitles = \[([\s\S]*?)\] as const;/)?.[1] ?? "";
+  const titles = [...bag.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(titles.length, 18);
+  assert.ok(titles.includes("BOMBA"));
+  assert.ok(titles.includes("14"));
+  assert.ok(titles.every((title) => !title.endsWith(" 14")));
   assert.match(page, /"Bienvenidos a los juegos de Gaspi": "de Gaspi"/);
+  assert.match(page, /"Papipu ya son las 11"/);
   assert.match(page, /if \(bag\.length === 0\) bag = \[\.\.\.awayTabTitles\];/);
   assert.match(page, /document\.addEventListener\("visibilitychange", handleVisibilityChange\)/);
 });
@@ -550,6 +585,8 @@ test("keeps live edges full height and curved, shows weekly place arrows on rows
   assert.match(page, /payload\?\.data\.wrapped && payload\.data\.wrapped\.totals\.games > 0/);
   assert.match(wrapped, /<h2 id="wrapped-title">Wrapped 2026<\/h2>/);
   assert.match(wrapped, /className="wrapped__hero"/);
+  assert.match(wrapped, /<p className="wrapped__kicker">El año en cifras<\/p>/);
+  assert.doesNotMatch(css, /\.wrapped__kicker span/);
   assert.match(wrapped, /championSplashUrl\(coverChampion\.id\)/);
   assert.match(wrapped, /className="wrapped__meta"/);
   assert.match(wrapped, /<ChampionBars champions=\{topChampions\} version=\{version\}/);

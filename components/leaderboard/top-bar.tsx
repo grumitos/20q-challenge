@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
+import { isWrapped2026Takeover } from "../../lib/wrapped-2026";
 import { Brand } from "./brand";
-import { GaspiDoor } from "./gaspi-door";
+import { GaspiDoor, WrappedDoor } from "./gaspi-door";
 
 /**
  * The section links only move the scroll. They leave the URL alone (a hash
@@ -8,6 +9,7 @@ import { GaspiDoor } from "./gaspi-door";
  * pulling the page back) and keep no "current" state, so nothing about them
  * follows the reader's scrolling. The stylesheet's `scroll-padding-top` and
  * `scroll-behavior` (off under reduced motion) decide where and how it lands.
+ * During its first 30 days, Wrapped takes the Gaspi door's place.
  */
 function goToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
   const target = document.getElementById(id);
@@ -16,11 +18,19 @@ function goToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
   target.scrollIntoView({ block: "start" });
 }
 
-export function TopBar({ liveCount, onOpenGaspi }: {
+/** The Wrapped sits at the page's foot, so its door scrolls like the section links. */
+function scrollToWrapped() {
+  document.getElementById("wrapped")?.scrollIntoView({ block: "start" });
+}
+
+export function TopBar({ liveCount, onOpenGaspi, hasWrapped, now }: {
   liveCount: number;
   onOpenGaspi: () => void;
+  hasWrapped: boolean;
+  now: number;
 }) {
   const liveText = liveCount === 1 ? "1 jugador in-game" : `${liveCount} jugadores in-game`;
+  const showWrapped = hasWrapped && isWrapped2026Takeover(now);
 
   return (
     // While someone plays, a phone's bar gives the section links' room to the live count.
@@ -49,7 +59,11 @@ export function TopBar({ liveCount, onOpenGaspi }: {
             <span aria-hidden="true">{liveCount} In-game</span>
           </span>
         ) : null}
-        <GaspiDoor onOpen={onOpenGaspi} />
+        {showWrapped ? (
+          <WrappedDoor onOpen={scrollToWrapped} />
+        ) : (
+          <GaspiDoor onOpen={onOpenGaspi} />
+        )}
       </div>
     </header>
   );

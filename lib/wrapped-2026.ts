@@ -10,6 +10,14 @@ import {
 export const WRAPPED_2026_START_MS = Date.UTC(2026, 0, 1, 5);
 export const WRAPPED_2026_END_MS = Date.UTC(2027, 0, 1, 5);
 
+/** For its first 30 days, Wrapped takes the top-bar Gaspi door. */
+export const WRAPPED_2026_TAKEOVER_START_MS = Date.UTC(2026, 11, 24, 5);
+export const WRAPPED_2026_TAKEOVER_END_MS = WRAPPED_2026_TAKEOVER_START_MS + 30 * 24 * 60 * 60 * 1_000;
+
+export function isWrapped2026Takeover(now: number) {
+  return now >= WRAPPED_2026_TAKEOVER_START_MS && now < WRAPPED_2026_TAKEOVER_END_MS;
+}
+
 /** A champion needs this many 2026 games to be called a player's best. */
 export const WRAPPED_BEST_CHAMPION_MIN_GAMES = 5;
 

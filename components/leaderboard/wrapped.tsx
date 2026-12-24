@@ -164,7 +164,7 @@ export function Wrapped({ wrapped, standings, version }: {
             <img className="wrapped__hero-art" src={championSplashUrl(coverChampion.id)} alt="" aria-hidden="true" decoding="async" />
           ) : null}
           <div className="wrapped__hero-lead">
-            <p className="wrapped__kicker"><span className="mono">2026</span> El año en cifras</p>
+            <p className="wrapped__kicker">El año en cifras</p>
             <dl className="wrapped__hero-stats">
               <div>
                 <dt>Tiempo de juego</dt>

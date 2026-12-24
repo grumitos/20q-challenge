@@ -58,6 +58,7 @@ const awayTabTitles = [
   "equisdeee",
   "Papipu ya son las 11",
   "API API...",
+  "14",
 ] as const;
 
 /**
@@ -80,6 +81,7 @@ export default function Home() {
   const invasionTimer = useRef(0);
 
   const standings = payload ? sortLeaderboard(payload.data.players) : [];
+  const wrapped = payload?.data.wrapped && payload.data.wrapped.totals.games > 0 ? payload.data.wrapped : null;
   const version = payload?.data.dataDragonVersion ?? "16.19.1";
   const pending = payload === null;
   const liveCount = standings.filter((player) => player.liveGame).length;
@@ -266,6 +268,8 @@ export default function Home() {
           <TopBar
             liveCount={liveCount}
             onOpenGaspi={openGaspi}
+            hasWrapped={wrapped !== null}
+            now={clockNow}
           />
           <main className="page" aria-busy={pending && !unreachable}>
             <h1 className="sr-only">20Q Challenge · Clasificación</h1>
@@ -281,8 +285,8 @@ export default function Home() {
                 <Podium standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 <Standings standings={standings} version={version} now={clockNow} respawnFor={respawnFor} pending={pending} />
                 {payload?.data.duos?.length ? <Duos duos={payload.data.duos} players={standings} version={version} /> : null}
-                {payload?.data.wrapped && payload.data.wrapped.totals.games > 0 ? (
-                  <Wrapped wrapped={payload.data.wrapped} standings={standings} version={version} />
+                {wrapped ? (
+                  <Wrapped wrapped={wrapped} standings={standings} version={version} />
                 ) : null}
               </>
             )}
