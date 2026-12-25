@@ -1123,19 +1123,36 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped__panel .section-label { min-height: 24px; }
 .wrapped__panel :is(.champ-list, .role-list) { margin-top: 10px; }
 
-/* The year's hours translated into things outside the Rift, plus the annual
-   pace; each figure climbs with the same single-node count-up as the cards. */
+/* The year's hours translated into concrete works outside the Rift, with the
+   annual pace as their left-hand anchor; each figure climbs with the same
+   single-node count-up as the cards. */
 .wrapped__equivalents {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.68fr) minmax(0, 2fr);
+  gap: 18px 24px;
+  align-items: start;
   padding: 20px 24px 22px;
   border-bottom: 1px solid var(--line-soft);
   background:
     radial-gradient(ellipse 52% 130% at 10% 0%, color-mix(in srgb, var(--gold) 7%, transparent), transparent 72%),
     var(--surface);
 }
-.wrapped__equivalents > .section-label { min-height: 24px; }
+.wrapped__equivalents .section-label { min-height: 24px; }
+.wrapped__equivalents-pace {
+  min-width: 0; padding-right: 24px;
+  border-right: 1px solid var(--line-soft);
+}
+.wrapped__equivalents-days {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px;
+  margin: 10px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.4;
+}
+.wrapped__equivalents-days b { color: var(--text); font-size: 30px; font-weight: 500; letter-spacing: -.02em; line-height: 1; }
+.wrapped__equivalents-pace-note { margin: 10px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.wrapped__equivalents-pace-note b { color: var(--text-2); font-weight: 500; }
+.wrapped__equivalents-body { min-width: 0; }
 .wrapped__equivalents-lead { margin: 6px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
 .wrapped__equivalents-lead b { color: var(--text); font-weight: 500; }
-.wrapped__equivalents-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin: 12px 0 0; }
+.wrapped__equivalents-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 12px 0 0; }
 .wrapped__equivalents-grid > div {
   min-width: 0; padding: 11px 13px 12px;
   border: 1px solid var(--line); border-radius: 11px;
@@ -1148,9 +1165,9 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 }
 .wrapped__equivalents-number { color: var(--text); font-size: 26px; font-weight: 500; letter-spacing: -.02em; line-height: 1; }
 .wrapped__equivalents-unit { white-space: nowrap; }
+.wrapped__equivalents-work { flex-basis: 100%; color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.3; }
+.wrapped__equivalents-work cite { font-style: italic; }
 .wrapped__equivalents-note { flex-basis: 100%; margin-top: 3px; color: var(--text-3); font-size: 11px; font-weight: 400; line-height: 1.35; }
-.wrapped__equivalents-foot { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
-.wrapped__equivalents-foot b { color: var(--text-2); font-weight: 500; }
 
 .wrapped__players { padding: 22px 24px 26px; background: var(--surface); }
 .wrapped__players > .section-label { min-height: 28px; }
@@ -1283,6 +1300,8 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
 .wrapped__notes { grid-area: notes; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wrapped__duo, .wrapped__equiv { margin: 0; color: var(--text-3); font-size: 10.5px; line-height: 1.35; }
 .wrapped__duo b, .wrapped__equiv b { color: var(--text-2); font-weight: 500; }
+.wrapped__equiv cite { color: var(--text-2); font-style: italic; font-weight: 500; }
+.wrapped__equiv-time, .wrapped__equiv-work { white-space: nowrap; }
 .wrapped__champs { grid-area: champs; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: stretch; min-width: 0; }
 .wrapped__player.is-lead .wrapped__champs { max-width: 460px; }
 .wrapped__champ {
@@ -1690,7 +1709,13 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   }
   .wrapped__rhythm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
   .wrapped__meta { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
-  .wrapped__equivalents { padding: 16px; }
+  .wrapped__equivalents { grid-template-columns: 1fr; gap: 14px; padding: 16px; }
+  .wrapped__equivalents-pace {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+    padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .wrapped__equivalents-pace .section-label { flex-basis: 100%; }
+  .wrapped__equivalents-days, .wrapped__equivalents-pace-note { margin-top: 0; }
   .wrapped__equivalents-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
   .wrapped__players { padding: 16px; }
   .wrapped__grid { grid-template-columns: 1fr; }
@@ -1764,6 +1789,7 @@ a.mline:hover .mline__chevron { transform: translateX(2px); color: var(--text-2)
   .wrapped__hero { padding-inline: 13px; }
   .wrapped__meta { padding: 10px; }
   .wrapped__equivalents { padding: 14px 12px 15px; }
+  .wrapped__equivalents-days b { font-size: 26px; }
   .wrapped__equivalents-grid { gap: 8px; }
   .wrapped__equivalents-grid > div { padding: 10px 10px 11px; }
   .wrapped__equivalents-number { font-size: 23px; }

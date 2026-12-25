@@ -350,13 +350,17 @@ function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds, 
         )}
         <p
           className="wrapped__equiv"
-          title={`Equivale a ${equivalents.books} ${plural(equivalents.books, "libro", "libros")} de 5 h cada uno`}
+          title={`Sus ${formatHours(entry.durationSeconds)} h equivalen a ${formatOneDecimal(equivalents.days)} días seguidos de juego o a leer El Principito ${formatCount(equivalents.principitoReads)} ${plural(equivalents.principitoReads, "vez", "veces")} (96 páginas · 2 min por página)`}
         >
-          Equivale a <b className="mono"><AnimatedNumber value={equivalents.books} format={formatCount} delay={baseDelay + 430} /></b>{" "}
-          {plural(equivalents.books, "libro", "libros")}
-          {" · "}
-          <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={baseDelay + 460} /></b>{" "}
-          {plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")}
+          <span className="wrapped__equiv-time">
+            <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={baseDelay + 430} /></b>{" "}
+            {plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")} de juego
+          </span>{" "}
+          <span className="wrapped__equiv-work">
+            o leer <cite>El Principito</cite>{" "}
+            <b className="mono"><AnimatedNumber value={equivalents.principitoReads} format={formatCount} delay={baseDelay + 460} /></b>{" "}
+            {plural(equivalents.principitoReads, "vez", "veces")}
+          </span>
         </p>
       </div>
       <ChampionSet entry={entry} version={version} />
@@ -514,52 +518,66 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
               </div>
 
               <section className="wrapped__equivalents" aria-label="Equivalencias del tiempo jugado">
-                <div className="section-label">
-                  <span>El tiempo, en otras unidades</span>
-                  <span>Fuera de la Grieta</span>
+                <div className="wrapped__equivalents-pace">
+                  <div className="section-label">
+                    <span>Tiempo jugado</span>
+                    <span>Sin pausas</span>
+                  </div>
+                  <p className="wrapped__equivalents-days">
+                    <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={180} /></b>{" "}
+                    <span>{plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")} de juego</span>
+                  </p>
+                  <p className="wrapped__equivalents-pace-note">
+                    o <b className="mono"><AnimatedNumber value={equivalents.hoursPerDay} format={formatOneDecimal} delay={210} /></b> h al día durante todo 2026.
+                  </p>
                 </div>
-                <p className="wrapped__equivalents-lead">
-                  Las <b className="mono"><AnimatedNumber value={totals.durationSeconds} format={formatHours} delay={180} /> h</b> del grupo alcanzan para…
-                </p>
-                <dl className="wrapped__equivalents-grid">
-                  <div>
-                    <dt>Leer</dt>
-                    <dd>
-                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.books} format={formatCount} delay={200} /></b>
-                      <span className="wrapped__equivalents-unit">{plural(equivalents.books, "libro", "libros")}</span>
-                      <small className="wrapped__equivalents-note">5 h de lectura por libro</small>
-                    </dd>
+                <div className="wrapped__equivalents-body">
+                  <div className="section-label">
+                    <span>El tiempo, en otras unidades</span>
+                    <span>Fuera de la Grieta</span>
                   </div>
-                  <div>
-                    <dt>Ver</dt>
-                    <dd>
-                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.movies} format={formatCount} delay={230} /></b>
-                      <span className="wrapped__equivalents-unit">{plural(equivalents.movies, "película", "películas")}</span>
-                      <small className="wrapped__equivalents-note">2 h por película</small>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Maratonear</dt>
-                    <dd>
-                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.seasons} format={formatCount} delay={260} /></b>
-                      <span className="wrapped__equivalents-unit">{plural(equivalents.seasons, "temporada", "temporadas")}</span>
-                      <small className="wrapped__equivalents-note">10 capítulos · 8 h por temporada</small>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Escuchar</dt>
-                    <dd>
-                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.albums} format={formatCount} delay={290} /></b>
-                      <span className="wrapped__equivalents-unit">{plural(equivalents.albums, "álbum", "álbumes")}</span>
-                      <small className="wrapped__equivalents-note">45 min por álbum</small>
-                    </dd>
-                  </div>
-                </dl>
-                <p className="wrapped__equivalents-foot">
-                  Eso equivale a <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={320} /></b>{" "}
-                  {plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")} de juego, o{" "}
-                  <b className="mono"><AnimatedNumber value={equivalents.hoursPerDay} format={formatOneDecimal} delay={350} /></b> h al día durante todo 2026.
-                </p>
+                  <p className="wrapped__equivalents-lead">
+                    Las <b className="mono"><AnimatedNumber value={totals.durationSeconds} format={formatHours} delay={230} /> h</b> del grupo alcanzan para…
+                  </p>
+                  <dl className="wrapped__equivalents-grid">
+                    <div title={`${formatCount(equivalents.principitoReads)} ${plural(equivalents.principitoReads, "lectura completa", "lecturas completas")} de El Principito (96 páginas a 2 min por página)`}>
+                      <dt>Leer</dt>
+                      <dd>
+                        <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.principitoReads} format={formatCount} delay={260} /></b>
+                        <span className="wrapped__equivalents-unit">{plural(equivalents.principitoReads, "vez", "veces")}</span>
+                        <span className="wrapped__equivalents-work"><cite>El Principito</cite></span>
+                        <small className="wrapped__equivalents-note">96 páginas · 2 min por página</small>
+                      </dd>
+                    </div>
+                    <div title={`${formatCount(equivalents.shrekViewings)} ${plural(equivalents.shrekViewings, "función", "funciones")} de Shrek (2001), 90 min cada una`}>
+                      <dt>Ver</dt>
+                      <dd>
+                        <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.shrekViewings} format={formatCount} delay={290} /></b>
+                        <span className="wrapped__equivalents-unit">{plural(equivalents.shrekViewings, "vez", "veces")}</span>
+                        <span className="wrapped__equivalents-work"><cite>Shrek</cite></span>
+                        <small className="wrapped__equivalents-note">90 min por película</small>
+                      </dd>
+                    </div>
+                    <div title={`${formatCount(equivalents.arcaneRuns)} ${plural(equivalents.arcaneRuns, "maratón completo", "maratones completos")} de Arcane (18 episodios, 12 h 38 min)`}>
+                      <dt>Maratonear</dt>
+                      <dd>
+                        <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.arcaneRuns} format={formatCount} delay={320} /></b>
+                        <span className="wrapped__equivalents-unit">{plural(equivalents.arcaneRuns, "vez", "veces")}</span>
+                        <span className="wrapped__equivalents-work"><cite>Arcane completa</cite></span>
+                        <small className="wrapped__equivalents-note">18 episodios · 12 h 38 min</small>
+                      </dd>
+                    </div>
+                    <div title={`${formatCount(equivalents.thrillerListens)} ${plural(equivalents.thrillerListens, "escucha completa", "escuchas completas")} de Thriller (1982), 42 min 19 s`}>
+                      <dt>Escuchar</dt>
+                      <dd>
+                        <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.thrillerListens} format={formatCount} delay={350} /></b>
+                        <span className="wrapped__equivalents-unit">{plural(equivalents.thrillerListens, "vez", "veces")}</span>
+                        <span className="wrapped__equivalents-work"><cite>Thriller</cite></span>
+                        <small className="wrapped__equivalents-note">42 min 19 s por álbum</small>
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
               </section>
 
               <section className="wrapped__players" aria-label="Jugadores en 2026">
