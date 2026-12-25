@@ -50,7 +50,7 @@ export function rankAsset(tier: RankTier) {
 
 /** The part of a Riot ID a person is actually called by: "INTI VIRAC0NCHA" → "INTI". */
 export function firstName(gameName: string) {
-  return gameName.trim().split(/\s+/)[0] ?? gameName;
+  return gameName.trim().split(/\s+/)[0] || gameName;
 }
 
 export function formatDuration(totalSeconds: number) {
@@ -109,8 +109,12 @@ export function outcomeLabel(outcome: MatchOutcome) {
   return outcome === "win" ? "Victoria" : outcome === "loss" ? "Derrota" : "Remake";
 }
 
+export function kdaValue(kills: number, deaths: number, assists: number) {
+  return (kills + assists) / Math.max(1, deaths);
+}
+
 export function kdaRatio(kills: number, deaths: number, assists: number) {
-  return ((kills + assists) / Math.max(1, deaths)).toFixed(1);
+  return kdaValue(kills, deaths, assists).toFixed(1);
 }
 
 /** Per-game kills / deaths / assists over the analysed games. */
@@ -272,7 +276,7 @@ const DISPLAY_NAMES: Record<string, string> = {
 /** Match-V5 and the stored aggregates sometimes carry the key, not the name. */
 export function championDisplayName(champion: Pick<ChampionAggregate, "id" | "name">) {
   if (champion.name && champion.name !== champion.id) return champion.name;
-  return DISPLAY_NAMES[champion.id] ?? champion.name ?? champion.id;
+  return DISPLAY_NAMES[champion.id] ?? (champion.name || champion.id);
 }
 
 /**

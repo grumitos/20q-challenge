@@ -258,6 +258,27 @@ function worstChampion(
   return picked ? asWrappedChampion(picked) : null;
 }
 
+function addWrappedChampion(
+  champions: Map<string, WrappedChampion>,
+  row: WrappedChampionRow,
+  games: number,
+  wins: number,
+) {
+  const current = champions.get(row.champion_id);
+  if (current) {
+    current.games += games;
+    current.wins += wins;
+    if (!current.name && row.champion_name) current.name = row.champion_name;
+    return;
+  }
+  champions.set(row.champion_id, {
+    id: row.champion_id,
+    name: row.champion_name || row.champion_id,
+    games,
+    wins,
+  });
+}
+
 type BucketPeak = { bucket: number; games: number };
 
 export function foldWrapped2026(input: {
@@ -324,34 +345,10 @@ export function foldWrapped2026(input: {
     const wins = Number(row.wins) || 0;
     playerFor(row.player_id);
     const byChampion = playerChampions.get(row.player_id) ?? new Map<string, WrappedChampion>();
-    const current = byChampion.get(row.champion_id);
-    if (current) {
-      current.games += games;
-      current.wins += wins;
-      if (!current.name && row.champion_name) current.name = row.champion_name;
-    } else {
-      byChampion.set(row.champion_id, {
-        id: row.champion_id,
-        name: row.champion_name || row.champion_id,
-        games,
-        wins,
-      });
-    }
+    addWrappedChampion(byChampion, row, games, wins);
     // The year's list aggregates the same rows as the player's list, so a
     // champion whose name arrives split across rows still counts in full.
-    const yearChampion = yearChampions.get(row.champion_id);
-    if (yearChampion) {
-      yearChampion.games += games;
-      yearChampion.wins += wins;
-      if (!yearChampion.name && row.champion_name) yearChampion.name = row.champion_name;
-    } else {
-      yearChampions.set(row.champion_id, {
-        id: row.champion_id,
-        name: row.champion_name || row.champion_id,
-        games,
-        wins,
-      });
-    }
+    addWrappedChampion(yearChampions, row, games, wins);
     playerChampions.set(row.player_id, byChampion);
   }
 

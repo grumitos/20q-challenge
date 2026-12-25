@@ -83,6 +83,44 @@ test("loads a LAS SoloQ profile using its PUUID and full-season ranked totals", 
   assert.ok(requests.every(({ token }) => token === "secret-key"));
 });
 
+test("preserves a renamed cached Riot ID without relooking up the account by PUUID", async () => {
+  const cached = createDemoSnapshot(new Date("2026-07-19T00:00:00Z"));
+  const requestedUrls = [];
+  for (const player of cached.players) {
+    player.puuid = RIOT_PLAYERS.find(({ id }) => id === player.id).puuid;
+  }
+  const renamed = cached.players.find(({ id }) => id === "wonder-boi");
+  assert.ok(renamed);
+  renamed.gameName = "Regi Nuevo";
+  renamed.tagLine = "NUEVA";
+
+  const fakeFetch = async (input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    if (url.includes("/accounts/by-puuid/")) return new Response(null, { status: 500 });
+    if (url.includes("ddragon.leagueoflegends.com")) return new Response(null, { status: 404 });
+    if (url.includes("/league/v4/entries/by-puuid/")) return Response.json([]);
+    if (url.includes("/summoner/v4/summoners/by-puuid/")) return Response.json({ profileIconId: 1 });
+    if (url.includes("/matches/by-puuid/")) return Response.json([]);
+    return new Response(null, { status: 404 });
+  };
+
+  const snapshot = await fetchRiotLeaderboard(
+    "secret-key",
+    fakeFetch,
+    new Date("2026-07-19T00:02:00Z"),
+    cached,
+    undefined,
+    500,
+  );
+  const player = snapshot.players.find(({ id }) => id === "wonder-boi");
+
+  assert.ok(player);
+  assert.equal(player.gameName, "Regi Nuevo");
+  assert.equal(player.tagLine, "NUEVA");
+  assert.equal(requestedUrls.some((url) => url.includes("/accounts/by-puuid/")), false);
+});
+
 test("automatically bootstraps season analytics for a newly added Riot ID", async () => {
   const requestedUrls = [];
   let accountRequestsInFlight = 0;

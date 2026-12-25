@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { createLpTrackerStore } from "../db/lp-tracker-store.ts";
+import { createDemoSnapshot } from "../lib/leaderboard.ts";
 import { ANALYTICS_HEARTBEAT_LANE, readAnalyticsHeartbeat } from "../vps/analytics-schedule.ts";
 
 function d1Adapter(database) {
@@ -169,6 +170,81 @@ test("keeps and repairs referenced baselines beyond the 32-observation window", 
   const evidence = database.prepare("SELECT status, lp_delta FROM match_lp_evidence WHERE player_id = 'delayed-rank'").get();
   assert.equal(evidence.status, "observed");
   assert.equal(evidence.lp_delta, 20);
+});
+
+test("hydrates persisted PL evidence with the timestamps of its observations", async () => {
+  const database = new DatabaseSync(":memory:");
+  await applyMigrations(database);
+  const store = createLpTrackerStore(d1Adapter(database));
+  const fetchedAt = "2026-07-19T00:05:00.000Z";
+  const snapshot = createDemoSnapshot(new Date(fetchedAt));
+  const withMatch = snapshot.players.filter((player) => player.lastSoloQueueMatch);
+  assert.ok(withMatch.length >= 2);
+  const [first, second] = withMatch;
+  const beforeObservedAt = Date.UTC(2026, 6, 18, 23, 59);
+  const afterObservedAt = Date.UTC(2026, 6, 19, 0, 4);
+  const insertObservation = database.prepare(
+    `INSERT INTO rank_observations (id, player_id, observed_at, tier, division, league_points, wins, losses, source)
+     VALUES (?, ?, ?, 'SILVER', 'I', 10, 1, 1, 'temporal_tracker')`,
+  );
+  insertObservation.run("obs-before", first.id, beforeObservedAt);
+  insertObservation.run("obs-after", first.id, afterObservedAt);
+  const insertEvidence = database.prepare(
+    `INSERT INTO match_lp_evidence (
+       player_id, match_id, status, lp_delta, before_observation_id, after_observation_id,
+       failure_reason, updated_at
+     ) VALUES (?, ?, 'observed', ?, ?, ?, NULL, ?)`,
+  );
+  insertEvidence.run(first.id, first.lastSoloQueueMatch.matchId, 21, "obs-before", "obs-after", afterObservedAt);
+  insertEvidence.run(second.id, second.lastSoloQueueMatch.matchId, -18, null, null, afterObservedAt);
+
+  const hydrated = await store.hydrateLatestMatchEvidence(snapshot);
+  const firstMatch = hydrated.players.find((player) => player.id === first.id).lastSoloQueueMatch;
+  const secondMatch = hydrated.players.find((player) => player.id === second.id).lastSoloQueueMatch;
+
+  assert.deepEqual(firstMatch.lpChangeEvidence, {
+    status: "observed",
+    value: 21,
+    source: "rank_snapshot_delta",
+    beforeObservedAt: new Date(beforeObservedAt).toISOString(),
+    afterObservedAt: new Date(afterObservedAt).toISOString(),
+  });
+  assert.deepEqual(secondMatch.lpChangeEvidence, {
+    status: "observed",
+    value: -18,
+    source: "rank_snapshot_delta",
+    beforeObservedAt: fetchedAt,
+    afterObservedAt: fetchedAt,
+  });
+  database.close();
+});
+
+test("preserves the pending zero-delta reason when hydrating match evidence", async () => {
+  const database = new DatabaseSync(":memory:");
+  await applyMigrations(database);
+  const store = createLpTrackerStore(d1Adapter(database));
+  const snapshot = createDemoSnapshot(new Date("2026-07-19T00:05:00.000Z"));
+  const [first, second] = snapshot.players.filter((player) => player.lastSoloQueueMatch);
+  const insertPending = database.prepare(
+    `INSERT INTO match_lp_evidence (player_id, match_id, status, failure_reason, updated_at)
+     VALUES (?, ?, 'pending', ?, ?)`,
+  );
+  insertPending.run(first.id, first.lastSoloQueueMatch.matchId, "zero_delta_requires_confirmation", Date.UTC(2026, 6, 19, 0, 5));
+  insertPending.run(second.id, second.lastSoloQueueMatch.matchId, "unexpected", Date.UTC(2026, 6, 19, 0, 5));
+
+  const hydrated = await store.hydrateLatestMatchEvidence(snapshot);
+  const firstMatch = hydrated.players.find((player) => player.id === first.id).lastSoloQueueMatch;
+  const secondMatch = hydrated.players.find((player) => player.id === second.id).lastSoloQueueMatch;
+
+  assert.deepEqual(firstMatch.lpChangeEvidence, {
+    status: "pending",
+    reason: "zero_delta_requires_confirmation",
+  });
+  assert.deepEqual(secondMatch.lpChangeEvidence, {
+    status: "pending",
+    reason: "league_state_not_updated",
+  });
+  database.close();
 });
 
 test("the lease admits one owner and turns the rest away", async () => {

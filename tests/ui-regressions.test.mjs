@@ -96,7 +96,7 @@ test("lends the top-bar Gaspi door to Wrapped for its first 30 days", async () =
   assert.match(page, /<TopBar\s+liveCount=\{liveCount\}\s+onOpenGaspi=\{openGaspi\}\s+onOpenWrapped=\{openWrapped\}\s+now=\{clockNow\}\s+\/>/);
   assert.match(css, /\.brand__icon \{[^}]*background: url\("\/deadlock-icon\.webp"\) center \/ contain no-repeat;/);
   assert.doesNotMatch(css, /deadlock-icon\.svg/);
-  assert.match(page, /const openWrapped = useCallback\(\(\) => setWrappedOpen\(true\), \[\]\);/);
+  assert.match(page, /const openWrapped = useCallback\(\(\) => \{\s*if \(wrapped\) setWrappedOpen\(true\);\s*\}, \[wrapped\]\);/);
   assert.match(page, /const \[wrappedOpen, setWrappedOpen\] = useState\(false\);/);
   assert.match(page, /gaspiOpen \? GASPI_TITLE : wrappedOpen \? WRAPPED_TITLE : "20Q Challenge"/);
   // The recap's door reuses the same button and liquid-gold rim, around its own W.
@@ -193,6 +193,18 @@ test("distinguishes loading from a first-load network error, and keeps the top b
   assert.doesNotMatch(topBar, /Actualizar|Actualizado|RefreshIcon|onRefresh/);
   assert.doesNotMatch(css, /\.topbar__status|\.status-dot|\.icon-button/);
   assert.match(topBar, /liveCount > 0 \?/);
+});
+
+test("keeps the cached board readable and offers a retry when a refresh fails", async () => {
+  const { page, css } = await sources();
+  assert.match(page, /const unreachable = loadError && payload === null;/);
+  assert.match(page, /const refreshFailed = loadError && payload !== null;/);
+  const banner = page.match(/<section className="notice refresh-notice shell" role="status">[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(banner, /No se pudo actualizar el ranking\./);
+  assert.match(banner, /Se muestra la última actualización guardada\./);
+  assert.match(banner, /onClick=\{\(\) => reloadBoard\.current\(\)\}>Reintentar ahora<\/button>/);
+  assert.match(css, /\.refresh-notice \{[^}]*display: flex;/);
+  assert.match(css, /\.refresh-notice button/);
 });
 
 test("keeps the section links as plain scroll shortcuts that do not follow or force the scroll", async () => {

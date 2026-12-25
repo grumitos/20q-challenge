@@ -276,6 +276,16 @@ function nextAttempt(now: number, attempts: number) {
   return now + delays[Math.min(attempts, delays.length - 1)]!;
 }
 
+function closeActiveSessions(
+  sessions: TrackedGameSession[],
+  playerId: string,
+  now: number,
+) {
+  return sessions.map((session) => session.playerId === playerId && session.status === "active"
+    ? { ...session, status: "ended_waiting_match" as const, endedDetectedAt: now, updatedAt: now }
+    : session);
+}
+
 /**
  * Opens, refreshes and closes live-game sessions. Deliberately separate from the
  * match reconciliation below, because this half needs nothing but the spectator
@@ -309,6 +319,7 @@ export function advanceGameSessions(input: AdvanceGameSessionsInput) {
         active.participants = detail.participants;
       }
     } else {
+      sessions = closeActiveSessions(sessions, input.player.playerId, input.now);
       sessions.push({
         playerId: input.player.playerId,
         platformGameId: input.activeGame.platformGameId,
@@ -327,9 +338,7 @@ export function advanceGameSessions(input: AdvanceGameSessionsInput) {
       });
     }
   } else {
-    sessions = sessions.map((session) => session.status === "active"
-      ? { ...session, status: "ended_waiting_match" as const, endedDetectedAt: input.now, updatedAt: input.now }
-      : session);
+    sessions = closeActiveSessions(sessions, input.player.playerId, input.now);
   }
 
   return sessions;

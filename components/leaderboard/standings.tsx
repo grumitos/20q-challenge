@@ -189,7 +189,7 @@ function StandingRow({ player, place, version, roster, now, respawnSeconds, open
 
         {/* The photo, the name and the tag are one link to the profile; the
             photo takes a frame on hover, apart from the row's own highlight. */}
-        <a className="srow__player" href={profileUrl(player)} target="_blank" rel="noreferrer" aria-label={`Ver perfil de ${player.gameName} en League of Graphs`} inert={dead}>
+        <a className="srow__player" href={profileUrl(player)} target="_blank" rel="noreferrer" aria-label={`Ver perfil de ${player.gameName} en League of Graphs${live ? ", en partida ahora" : ""}`} inert={dead}>
           <Avatar player={player} version={version} size={36} className="srow__avatar" />
           <span className="srow__who" translate="no">
             <strong>{player.gameName}</strong>
@@ -229,7 +229,7 @@ function StandingRow({ player, place, version, roster, now, respawnSeconds, open
           role="group"
           aria-label={player.riotIdFound ? `Winrate ${player.winRate.toFixed(1)}%, ${player.wins} victorias y ${player.losses} derrotas` : "Winrate sin datos"}
         >
-          <span className="srow__wr-top">
+          <span className="srow__wr-top" aria-hidden="true">
             <b className="mono">{games > 0 ? `${player.winRate.toFixed(1)}%` : "—"}</b>
             <small className="mono">{player.wins}V {player.losses}D</small>
           </span>

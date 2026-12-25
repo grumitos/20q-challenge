@@ -83,6 +83,7 @@ export default function Home() {
 
   const standings = payload ? sortLeaderboard(payload.data.players) : [];
   const wrapped = payload?.data.wrapped && payload.data.wrapped.totals.games > 0 ? payload.data.wrapped : null;
+  if (!wrapped && wrappedOpen) setWrappedOpen(false);
   const version = payload?.data.dataDragonVersion ?? "16.19.1";
   const pending = payload === null;
   const liveCount = standings.filter((player) => player.liveGame).length;
@@ -203,7 +204,9 @@ export default function Home() {
     setGaspiOpen(true);
   }, []);
 
-  const openWrapped = useCallback(() => setWrappedOpen(true), []);
+  const openWrapped = useCallback(() => {
+    if (wrapped) setWrappedOpen(true);
+  }, [wrapped]);
 
   const homeTitle = useCallback(
     () => (gaspiOpen ? GASPI_TITLE : wrappedOpen ? WRAPPED_TITLE : "20Q Challenge"),
@@ -265,6 +268,7 @@ export default function Home() {
   }, [homeTitle]);
 
   const unreachable = loadError && payload === null;
+  const refreshFailed = loadError && payload !== null;
 
   return (
     <LazyMotion features={domMax} strict>
@@ -280,6 +284,12 @@ export default function Home() {
           <main className="page" aria-busy={pending && !unreachable}>
             <h1 className="sr-only">20Q Challenge · Clasificación</h1>
             {payload?.meta.notice ? <p className="notice shell" role="status">{payload.meta.notice}</p> : null}
+            {refreshFailed ? (
+              <section className="notice refresh-notice shell" role="status">
+                <span><strong>No se pudo actualizar el ranking.</strong> Se muestra la última actualización guardada.</span>
+                <button type="button" onClick={() => reloadBoard.current()}>Reintentar ahora</button>
+              </section>
+            ) : null}
             {unreachable ? (
               <section className="unreachable shell" role="alert">
                 <strong>No se pudo cargar el ranking.</strong>

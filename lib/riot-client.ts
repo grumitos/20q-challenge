@@ -14,6 +14,7 @@ import {
 import {
   ANALYTICS_REQUEST_BUDGET,
   createRiotRequester,
+  mapWithConcurrency,
   RiotRequestBudgetExceeded,
   type RiotRequestBudget,
 } from "./riot-request.ts";
@@ -76,29 +77,6 @@ export const RIOT_PLAYERS: PlayerIdentity[] = [
 ];
 
 const seasonSeed = seasonSeedJson as SeasonSeed;
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T, index: number) => Promise<R>,
-) {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      for (;;) {
-        const index = nextIndex;
-        nextIndex += 1;
-        if (index >= items.length) return;
-        results[index] = await worker(items[index], index);
-      }
-    },
-  );
-
-  await Promise.all(workers);
-  return results;
-}
 
 export type RiotApiErrorCode =
   | "UNAUTHORIZED"
@@ -393,7 +371,6 @@ export function normalizeSoloQueueMatch(
     deaths: safeNonNegativeInteger(subject.deaths),
     assists: safeNonNegativeInteger(subject.assists),
     win: subject.win,
-    ...(subject.gameEndedInEarlySurrender === true ? { remake: true } : {}),
     lpChangeEvidence: { status: "pending", reason: "league_state_not_updated" },
     participants,
   };
@@ -428,15 +405,18 @@ export function inferLeaguePointsChange(
   );
 }
 
+type PlayerBaseline = Pick<PlayerSnapshot, "profileIconId" | "analytics" | "lastSoloQueueMatch" | "puuid"> &
+  Partial<Pick<PlayerSnapshot, "gameName" | "tagLine">>;
+
 export async function fetchRiotPlayer(
   identity: PlayerIdentity,
   apiKey: string,
   fetchImpl: FetchLike = fetch,
-  baseline?: Pick<PlayerSnapshot, "profileIconId" | "analytics" | "lastSoloQueueMatch" | "puuid">,
+  baseline?: PlayerBaseline,
 ): Promise<PlayerSnapshot> {
   // A PUUID is permanent. The roster carries it, so normal refreshes never
-  // resolve a player by nick; the account endpoint is used only to recover the
-  // current Riot ID when a player has no cached snapshot yet.
+  // resolve a player by nick; the account endpoint is used only when a player
+  // has no cached PUUID yet.
   const cachedPuuid = typeof baseline?.puuid === "string" && baseline.puuid.length > 0
     ? baseline.puuid
     : null;
@@ -483,8 +463,12 @@ export async function fetchRiotPlayer(
 
   return {
     id: identity.id,
-    gameName: typeof account?.gameName === "string" && account.gameName ? account.gameName : identity.gameName,
-    tagLine: typeof account?.tagLine === "string" && account.tagLine ? account.tagLine : identity.tagLine,
+    gameName: typeof account?.gameName === "string" && account.gameName
+      ? account.gameName
+      : baseline?.gameName || identity.gameName,
+    tagLine: typeof account?.tagLine === "string" && account.tagLine
+      ? account.tagLine
+      : baseline?.tagLine || identity.tagLine,
     puuid: resolvedPuuid,
     tier: league.tier,
     division: league.division,
@@ -504,10 +488,12 @@ export async function fetchRiotPlayer(
 
 function unavailablePlayer(
   identity: PlayerIdentity,
-  baseline?: Pick<PlayerSnapshot, "profileIconId" | "analytics" | "lastSoloQueueMatch">,
+  baseline?: PlayerBaseline,
 ): PlayerSnapshot {
   return {
     ...identity,
+    gameName: baseline?.gameName || identity.gameName,
+    tagLine: baseline?.tagLine || identity.tagLine,
     // A transient NOT_FOUND must not erase the permanent key that lets the
     // next refresh recover the account without trusting a stale Riot ID.
     puuid: identity.puuid || null,

@@ -51,6 +51,48 @@ test("keeps the post-spectator window alive across a transient miss", () => {
   assert.equal(result[0].lastSeenAt, 5_000);
 });
 
+test("closes an orphaned active session when the live game id changes", () => {
+  const result = advanceGameSessions({
+    now: 5_000,
+    player: { playerId: "p1", puuid: "puuid-1", gameName: "P1", tagLine: "LAS", recentMatchId: null },
+    observation: { ...baseline, id: "p1:5000", observedAt: 5_000 },
+    sessions: [{
+      playerId: "p1",
+      platformGameId: "77",
+      queueId: 420,
+      baselineObservationId: baseline.id,
+      gameStartedAt: 1_500,
+      firstSeenAt: 2_000,
+      lastSeenAt: 3_000,
+      endedDetectedAt: null,
+      matchId: null,
+      status: "active",
+      championId: null,
+      championName: null,
+      participants: null,
+      updatedAt: 3_000,
+    }],
+    activeGame: {
+      platformGameId: "88",
+      gameStartedAt: 4_500,
+      queueId: 420,
+      championId: "82",
+      selfIndex: 0,
+      participants: [],
+    },
+  });
+
+  const previous = result.find((session) => session.platformGameId === "77");
+  const current = result.find((session) => session.platformGameId === "88");
+  assert.ok(previous);
+  assert.ok(current);
+  assert.equal(previous.status, "ended_waiting_match");
+  assert.equal(previous.endedDetectedAt, 5_000);
+  assert.equal(previous.updatedAt, 5_000);
+  assert.equal(current.status, "active");
+  assert.equal(current.baselineObservationId, "p1:5000");
+});
+
 test("polls full recent history for live/postgame work and rotates idle players", () => {
   assert.equal(recentMatchPollCount("p1", [{ playerId: "p1", status: "active" }], [], 4, 9, 0), 3);
   assert.equal(recentMatchPollCount("p1", [{ playerId: "p1", status: "ended_waiting_match" }], [], 4, 9, 0), 3);

@@ -17,6 +17,7 @@ import {
   formatLimaTime,
   formatLpChange,
   kdaRatio,
+  kdaValue,
   lpChangeTone,
   matchDetailsUrl,
   mostPlayedChampionViews,
@@ -41,6 +42,7 @@ test("names ranks and crests the way the board prints them", () => {
 test("calls a player by the first word of their Riot ID", () => {
   assert.equal(firstName("  INTI   VIRAC0NCHA "), "INTI");
   assert.equal(firstName("Mamimu"), "Mamimu");
+  assert.equal(firstName("   "), "   ");
 });
 
 test("formats ages, durations and Lima wall-clock time", () => {
@@ -144,6 +146,8 @@ test("maps Match-V5 champion keys to names and Data Dragon assets", () => {
   assert.equal(championDisplayName({ id: "Chogath", name: "Chogath" }), "Cho'Gath");
   assert.equal(championDisplayName({ id: "MonkeyKing", name: "MonkeyKing" }), "Wukong");
   assert.equal(championDisplayName({ id: "Chogath", name: "Cho'Gath" }), "Cho'Gath");
+  assert.equal(championDisplayName({ id: "Chogath", name: "" }), "Cho'Gath");
+  assert.equal(championDisplayName({ id: "Lux", name: "" }), "Lux");
   assert.equal(championKey("FiddleSticks"), "Fiddlesticks");
   assert.equal(championIconUrl("16.19.1", "FiddleSticks"), "https://ddragon.leagueoflegends.com/cdn/16.19.1/img/champion/Fiddlesticks.png");
 });
@@ -180,6 +184,7 @@ test("spreads roles most played first with bars relative to the main role", () =
 });
 
 test("derives averages, KDA ratios and duo figures", () => {
+  assert.equal(kdaValue(3, 0, 5), 8);
   assert.equal(kdaRatio(6, 12, 8), "1.2");
   assert.equal(kdaRatio(3, 0, 5), "8.0");
   assert.equal(perGameAverages({ games: 611, kills: 3987, deaths: 4006, assists: 5332 }), "6.5 / 6.6 / 8.7");

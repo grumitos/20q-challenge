@@ -14,6 +14,9 @@ import {
   parseLeaderboardSnapshot,
   parseLeaderboardPayload,
   rankDuoRecords,
+  rankScore,
+  leaguePointsGap,
+  leaderAdvantage,
   shouldUseCache,
   wilsonLowerBound,
 } from "../lib/leaderboard.ts";
@@ -200,6 +203,28 @@ test("calculates progress toward Gold IV from the ranked ladder", () => {
   assert.equal(calculateGoldProgress("SILVER", "I", 96), 99);
   assert.equal(calculateGoldProgress("GOLD", "IV", 0), 100);
   assert.equal(calculateGoldProgress("PLATINUM", "IV", 0), 100);
+});
+
+test("uses the shared apex LP axis for ranking and place gaps", () => {
+  const master = { tier: "MASTER", division: "", leaguePoints: 40 };
+  const grandmaster = { tier: "GRANDMASTER", division: "", leaguePoints: 40 };
+  const challenger = { tier: "CHALLENGER", division: "", leaguePoints: 40 };
+
+  assert.equal(rankScore(master), 2840);
+  assert.equal(rankScore(grandmaster), rankScore(master));
+  assert.equal(rankScore(challenger), rankScore(master));
+  assert.equal(
+    rankScore({ tier: "DIAMOND", division: "I", leaguePoints: 100 }),
+    rankScore({ tier: "MASTER", division: "", leaguePoints: 0 }),
+  );
+  assert.equal(rankScore({ tier: "UNRANKED", division: "", leaguePoints: 0 }), -1);
+
+  const boundary = [
+    { tier: "MASTER", division: "", leaguePoints: 0 },
+    { tier: "DIAMOND", division: "I", leaguePoints: 100 },
+  ];
+  assert.equal(leaguePointsGap(boundary, 1), 0);
+  assert.equal(leaderAdvantage(boundary), 0);
 });
 
 test("ranks duos by the same confidence bound that ranks champions", () => {

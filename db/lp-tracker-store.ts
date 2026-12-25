@@ -431,11 +431,19 @@ export function createLpTrackerStore(db: TrackerD1) {
         ? [{ playerId: player.id, matchId: player.lastSoloQueueMatch.matchId }]
         : []);
       if (keys.length === 0) return snapshot;
-      const clauses = keys.map((_, index) => `(player_id = ?${index * 2 + 1} AND match_id = ?${index * 2 + 2})`).join(" OR ");
+      const clauses = keys.map((_, index) => `(evidence.player_id = ?${index * 2 + 1} AND evidence.match_id = ?${index * 2 + 2})`).join(" OR ");
       const rows = await db.prepare(
-        `SELECT player_id, match_id, status, lp_delta, failure_reason,
-                before_observation_id, after_observation_id
-         FROM match_lp_evidence WHERE ${clauses}`,
+        `SELECT evidence.player_id, evidence.match_id, evidence.status, evidence.lp_delta,
+                evidence.failure_reason, evidence.before_observation_id,
+                evidence.after_observation_id,
+                before_observation.observed_at AS before_observed_at,
+                after_observation.observed_at AS after_observed_at
+         FROM match_lp_evidence AS evidence
+         LEFT JOIN rank_observations AS before_observation
+           ON before_observation.id = evidence.before_observation_id
+         LEFT JOIN rank_observations AS after_observation
+           ON after_observation.id = evidence.after_observation_id
+         WHERE ${clauses}`,
       ).bind(...keys.flatMap((key) => [key.playerId, key.matchId])).all<{
         player_id: string;
         match_id: string;
@@ -444,8 +452,19 @@ export function createLpTrackerStore(db: TrackerD1) {
         failure_reason: string | null;
         before_observation_id: string | null;
         after_observation_id: string | null;
+        before_observed_at: number | null;
+        after_observed_at: number | null;
       }>();
       const byKey = new Map((rows.results ?? []).map((row) => [`${row.player_id}:${row.match_id}`, row]));
+      const observedAt = (value: number | null) => {
+        if (typeof value !== "number" || !Number.isFinite(value)) return snapshot.fetchedAt;
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) ? date.toISOString() : snapshot.fetchedAt;
+      };
+      const pendingReason = (reason: string | null) =>
+        reason === "zero_delta_requires_confirmation" || reason === "league_state_not_updated"
+          ? reason
+          : "league_state_not_updated";
       return {
         ...snapshot,
         players: snapshot.players.map((player) => {
@@ -457,13 +476,13 @@ export function createLpTrackerStore(db: TrackerD1) {
                 status: "observed" as const,
                 value: row.lp_delta,
                 source: "rank_snapshot_delta" as const,
-                beforeObservedAt: snapshot.fetchedAt,
-                afterObservedAt: snapshot.fetchedAt,
+                beforeObservedAt: observedAt(row.before_observed_at),
+                afterObservedAt: observedAt(row.after_observed_at),
               }
             : row?.status === "unavailable"
               ? { status: "unavailable" as const, reason: (row.failure_reason ?? "rank_update_timeout") as "rank_update_timeout" }
               : row?.status === "pending"
-                ? { status: "pending" as const, reason: "league_state_not_updated" as const }
+                ? { status: "pending" as const, reason: pendingReason(row.failure_reason) }
                 : match.lpChangeEvidence;
           const lpChangeEvidence = expirePendingLpEvidence(
             persistedEvidence,

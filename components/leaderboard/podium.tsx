@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { PlayerSnapshot } from "../../lib/leaderboard";
 import { EASE, ENTRANCE } from "../../lib/motion";
 import {
@@ -27,6 +27,21 @@ export const PODIUM_CHAMPION_SLOTS = 5;
 
 /** How much more of itself another card needs on screen to take the featured colour. */
 const FEATURE_SWITCH_MARGIN = 1.15;
+const HOVER_NONE_QUERY = "(hover: none)";
+
+function subscribeHoverNone(onChange: () => void) {
+  const list = window.matchMedia(HOVER_NONE_QUERY);
+  list.addEventListener("change", onChange);
+  return () => list.removeEventListener("change", onChange);
+}
+
+function useHoverNone() {
+  return useSyncExternalStore(
+    subscribeHoverNone,
+    () => window.matchMedia(HOVER_NONE_QUERY).matches,
+    () => false,
+  );
+}
 
 type PodiumProps = {
   standings: readonly PlayerSnapshot[];
@@ -43,10 +58,11 @@ type PodiumProps = {
  * available; elsewhere this stays null and hover does the job.
  */
 function useFeaturedCard(grid: RefObject<HTMLDivElement | null>, active: boolean) {
+  const hoverNone = useHoverNone();
   const [featured, setFeatured] = useState<string | null>(null);
   useEffect(() => {
     const container = grid.current;
-    if (!active || !container || !window.matchMedia("(hover: none)").matches) return;
+    if (!active || !hoverNone || !container) return;
     let frame = 0;
     let current: string | null = null;
     const update = () => {
@@ -88,8 +104,8 @@ function useFeaturedCard(grid: RefObject<HTMLDivElement | null>, active: boolean
       window.removeEventListener("resize", schedule);
       cancelAnimationFrame(frame);
     };
-  }, [grid, active]);
-  return active ? featured : null;
+  }, [grid, active, hoverNone]);
+  return active && hoverNone ? featured : null;
 }
 
 export function Podium({ standings, version, now, respawnFor, pending }: PodiumProps) {
@@ -139,6 +155,7 @@ function PodiumCard({ player, place, version, roster, now, respawnSeconds, featu
   const splash = picks[0];
   const best = byWinRate(picks);
   const role = player.riotIdFound ? player.analytics.mainRole : "UNKNOWN";
+  const roleLabel = player.riotIdFound ? `${ROLE_LABELS[role]} · ${player.analytics.roleShare}% de sus partidas` : ROLE_LABELS.UNKNOWN;
   const dead = respawnSeconds !== null;
   const games = player.wins + player.losses;
 
@@ -177,10 +194,12 @@ function PodiumCard({ player, place, version, roster, now, respawnSeconds, featu
               the tooltip. The games played are the record's V + D below. */}
           <span
             className="pcard__role"
-            title={player.riotIdFound ? `${ROLE_LABELS[role]} · ${player.analytics.roleShare}% de sus partidas` : ROLE_LABELS.UNKNOWN}
+            role="img"
+            aria-label={roleLabel}
+            title={roleLabel}
           >
             <RoleIcon role={role} />
-            <span className="mono">{player.riotIdFound ? `${player.analytics.roleShare}%` : "—"}</span>
+            <span className="mono" aria-hidden="true">{player.riotIdFound ? `${player.analytics.roleShare}%` : "—"}</span>
           </span>
         </div>
 

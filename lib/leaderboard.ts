@@ -1,3 +1,4 @@
+import { rankedLpAxis } from "./lp-reconciliation.ts";
 import { peruDateParts } from "./peru-time.ts";
 
 export const CACHE_TTL_MS = 60 * 1000;
@@ -425,7 +426,6 @@ function isLastSoloQueueMatch(value: unknown): value is LastSoloQueueMatch {
     typeof value.deaths === "number" &&
     typeof value.assists === "number" &&
     typeof value.win === "boolean" &&
-    (value.remake === undefined || typeof value.remake === "boolean") &&
     (isLpChangeEvidence(value.lpChangeEvidence) ||
       value.leaguePointsChange === undefined || value.leaguePointsChange === null ||
       (typeof value.leaguePointsChange === "number" && Number.isFinite(value.leaguePointsChange))) &&
@@ -552,10 +552,7 @@ export function calculateWinRate(wins: number, losses: number) {
 }
 
 export function rankScore(player: Pick<PlayerSnapshot, "tier" | "division" | "leaguePoints">) {
-  const tierIndex = TIER_ORDER.indexOf(player.tier);
-  if (tierIndex < 0 || player.tier === "UNRANKED") return -1;
-  const divisionIndex = DIVISION_ORDER.indexOf(player.division as Exclude<Division, "">);
-  return tierIndex * 400 + Math.max(0, divisionIndex) * 100 + player.leaguePoints;
+  return rankedLpAxis(player) ?? -1;
 }
 
 /**

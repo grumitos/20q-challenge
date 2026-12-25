@@ -4,8 +4,9 @@ Ranking de SoloQ para el grupo del 20Q Challenge: rango, winrate, KDA, campeones
 racha, dúo habitual y partida en vivo, en LAS/LA2.
 
 Es una app [vinext](https://github.com/cloudflare/vinext) (Next.js sobre Vite):
-Cloudflare Pages sirve el frontend estático y un VPS ejecuta el tracker y la API
-con Bun y SQLite local.
+Cloudflare Pages sirve el frontend estático (`npm run build:pages`) y el Worker
+`20q-api` (`deploy/cf-worker/`) hace de proxy hacia la API Bun en `instabox-2`,
+que corre junto al tracker sobre SQLite local.
 
 ## Prerequisitos
 
@@ -26,14 +27,15 @@ de demostración de `lib/leaderboard.ts` en lugar de datos reales.
 
 | Pieza | Qué hace |
 |---|---|
-| `app/` | Frontend estático; `page.tsx` consulta la API pública del VPS |
-| `vps/api-server.ts` | API Bun de lectura para `/api/leaderboard`, sobre SQLite local |
-| `vps/tracker-runner.ts` | Proceso oneshot del VPS: tracking temporal y analíticas |
+| `app/` | Frontend estático; `page.tsx` consulta la API pública (`20q-api.yasmiau.com` en Pages) |
+| `deploy/cf-worker/` | Worker `20q-api`: solo permite `/healthz` y `/api/leaderboard`, añade `x-origin-token` y reenvía a la API |
+| `vps/api-server.ts` | API Bun de solo lectura en `127.0.0.1:8200`, sobre SQLite local |
+| `vps/tracker-runner.ts` | Proceso oneshot en `instabox-2`: tracker temporal, analíticas y refresco |
 | `lib/riot-client.ts` | Refresco completo del leaderboard. `RIOT_PLAYERS` es el roster |
 | `lib/lp-tracker.ts` | Tracker temporal: observa el rango cada minuto para deducir el cambio de PL por partida |
 | `lib/lp-reconciliation.ts` | Empareja partidas con observaciones de rango para atribuir el delta de PL |
 | `db/` | Esquema/migraciones SQLite compatibles con el adaptador D1 existente |
-| `cron-worker/` | Código legado de compatibilidad; no se despliega después del corte |
+| `worker/index.ts`, `cron-worker/` | Rutas cron/D1 y worker de cron legacy; solo desarrollo local, no se despliegan en producción |
 
 ### Por qué el PL se deduce
 
@@ -45,16 +47,21 @@ adelante.
 ## Despliegue
 
 Pages conserva la URL pública y solo sirve archivos estáticos. El tráfico de
-datos va a `20q-api.yasmiau.com`, que Caddy acepta únicamente desde las redes de
-Cloudflare y reenvía al proceso Bun en `127.0.0.1:8200`:
+datos va a `20q-api.yasmiau.com`: el Worker `20q-api` (`deploy/cf-worker/`) solo
+atiende `/healthz` y `/api/leaderboard`, añade `x-origin-token` y reenvía a
+`instabox-2`; Caddy (`deploy/site.caddy`) acepta únicamente los rangos de
+Cloudflare y pasa a la API Bun en `127.0.0.1:8200`, que lee SQLite local. El
+tracker (`vps/tracker-runner.ts`) corre por timer systemd en `instabox-2`
+(`deploy/units.toml`), y `deploy/backup.sh` respalda la base cada noche:
 
 ```
-Pages estático ──GET /api/leaderboard──►  Caddy ──► Bun API ──► SQLite
-systemd timer ───────────────────────────────► Bun tracker ──► Riot + SQLite
+Pages estático ──GET /api/leaderboard──► Worker 20q-api ──► Caddy ──► Bun API :8200 ──► SQLite
+systemd timer (instabox-2) ──────────────────────────────► vps/tracker-runner.ts ──► Riot + SQLite
 ```
 
-Cloudflare ya no ejecuta lógica, cron ni lecturas/escrituras D1 para este
-proyecto. El frontend mantiene el mismo acceso `20q-challenge.pages.dev`.
+En producción Cloudflare solo sirve los archivos estáticos de Pages y ejecuta el
+Worker proxy `20q-api`; no ejecuta cron ni lógica D1. Las rutas cron/D1 de
+`worker/index.ts` y `cron-worker/` son legacy y solo se usan en desarrollo local.
 
 ### Build
 
@@ -75,30 +82,30 @@ En Pages solo se necesita el texto público
 `NEXT_PUBLIC_LEADERBOARD_API_ORIGIN=https://20q-api.yasmiau.com`.
 
 La fecha de compatibilidad `2026-07-26` solo se conserva en las
-configuraciones legacy de desarrollo y del Worker retirado.
+configuraciones legacy de desarrollo y del Worker de cron.
 
 En el VPS, `/etc/20q.env` conserva `RIOT_API_KEY` para el timer. La API
 no recibe esa key. La base local vive en
-`/var/lib/20q/20q.sqlite` con WAL y migraciones aditivas.
+`/var/lib/20q/20q.sqlite` con WAL y migraciones aditivas. El Worker `20q-api` y
+la API comparten `ORIGIN_TOKEN`, que el Worker envía como `x-origin-token`.
 
-La parte del VPS (`vps/`, `lib/`, `db/`, `drizzle/` y `deploy/`) se publica sola
-con cada commit que llega a `main`, cuando CI pasa (job `deploy-vps`), por
-`app-release` de `vps-platform`; a mano, **Deploy VPS** (`mode` = `deploy` o
-`rollback`, `target_sha` de `main`). `deploy/units.toml` describe la API, el tracker
+### Workflows y publicación
+
+Los despliegues automáticos están pausados mientras 20q corre en `instabox-2`:
+`deploy-vps` en `.github/workflows/ci.yml` está comentado y
+`.github/workflows/update.yml` ya no tiene ejecución programada (solo
+`workflow_dispatch`). `ci.yml` verifica cada push a `main`; la publicación en
+`instabox-2` se hace fuera de CI. `deploy/units.toml` describe la API, el tracker
 y el respaldo nocturno de la base (`deploy/backup.sh`: el histórico de PL no se
-puede reconstruir), y `deploy/site.caddy` el sitio. `update.yml` sube cada domingo
-por la noche (hora de Lima) las dependencias dentro de su versión mayor y el Bun del VPS.
+puede reconstruir), `deploy/site.caddy` el proxy de entrada y
+`deploy/cf-worker/` el Worker `20q-api`.
 
 ### Migraciones
 
-```bash
-npx wrangler d1 execute 20q-challenge-db --remote --file drizzle/0004_live_game_detail.sql
-```
-
-Las migraciones siguen siendo aditivas y sirven para SQLite y D1 durante la
-transición. Para conservar el histórico al salir de D1, importa un export SQL
-con `bun vps/import-d1-export.ts <export.sql>` antes de arrancar el nuevo
-servicio.
+`openBunTrackerDatabase` aplica automáticamente las migraciones aditivas de
+`drizzle/` sobre SQLite al arrancar (`PRAGMA user_version`). Para conservar el
+histórico que vivía en D1, importa un export SQL con
+`bun vps/import-d1-export.ts <export.sql>` antes de arrancar el servicio.
 
 ## Verificación
 

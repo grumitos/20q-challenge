@@ -216,6 +216,41 @@ test("calculates movement from the ranked current order", () => {
   assert.equal(deltas.get("rising"), 1);
 });
 
+test("ignores newly added players when measuring movement", () => {
+  const previous = [
+    { player_id: "a", tier: "GOLD", division: "II", league_points: 90 },
+    { player_id: "b", tier: "GOLD", division: "III", league_points: 10 },
+  ];
+  const current = [
+    { id: "newcomer", tier: "CHALLENGER", division: "", leaguePoints: 500 },
+    { id: "a", tier: "GOLD", division: "II", leaguePoints: 90 },
+    { id: "b", tier: "GOLD", division: "III", leaguePoints: 10 },
+  ];
+
+  const deltas = calculatePlaceDeltas(current, previous, rankScore);
+
+  assert.equal(deltas.has("newcomer"), false);
+  assert.equal(deltas.get("a"), 0);
+  assert.equal(deltas.get("b"), 0);
+});
+
+test("breaks tied scores by player id so reversed inputs yield the same movement", () => {
+  const previous = [
+    { player_id: "b", tier: "UNRANKED", division: "", league_points: 0 },
+    { player_id: "a", tier: "UNRANKED", division: "", league_points: 0 },
+  ];
+  const current = [
+    { id: "a", tier: "UNRANKED", division: "", leaguePoints: 0 },
+    { id: "b", tier: "UNRANKED", division: "", leaguePoints: 0 },
+  ];
+
+  const forward = calculatePlaceDeltas(current, previous, rankScore);
+  const reversed = calculatePlaceDeltas([...current].reverse(), [...previous].reverse(), rankScore);
+
+  assert.deepEqual(Object.fromEntries(forward), { a: 0, b: 0 });
+  assert.deepEqual(Object.fromEntries(reversed), { a: 0, b: 0 });
+});
+
 
 test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
   const db = await migratedDatabase();

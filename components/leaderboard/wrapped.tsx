@@ -9,6 +9,7 @@ import {
   championSplashUrl,
   championView,
   firstName,
+  kdaValue,
   matchDetailsUrl,
   roleShares,
   winRateTone,
@@ -66,10 +67,6 @@ function formatStreak(value: number) {
 
 function formatKills(value: number) {
   return `${formatCount(value)} kills`;
-}
-
-function kdaValue(kills: number, deaths: number, assists: number) {
-  return (kills + assists) / Math.max(1, deaths);
 }
 
 /**
