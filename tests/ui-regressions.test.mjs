@@ -686,8 +686,8 @@ test("shows each player's kills, deaths and assists with their share of the grou
   assert.match(css, /@container wrapped-card \(min-width: 460px\) \{\s*\.wrapped__details \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}/);
   assert.match(css, /\.wrapped__champs \{[^}]*display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
   assert.match(css, /\.wrapped__player \{[^}]*container: wrapped-card \/ inline-size;/);
-  assert.match(css, /"stats champs"\s*"totals champs"\s*"details champs"/);
-  assert.match(css, /"stats" "totals" "details"/);
+  assert.match(css, /"stats champs"\s*"totals champs"\s*"details champs"\s*"feats champs"\s*"notes champs"/);
+  assert.match(css, /"stats" "totals" "details" "feats" "notes"/);
   // The separator belongs between feature phrases, not inside each nested
   // count-up span next to its figure.
   assert.match(css, /\.wrapped__feats > span:not\(:last-child\)::after \{ content: "·";/);
@@ -699,3 +699,55 @@ test("shows each player's kills, deaths and assists with their share of the grou
   assert.match(wrapped, /wrapped__combat-sep" aria-hidden="true"> · <\/span>/);
   assert.match(wrapped, /K \/ D \/ A\{" "\}/);
 });
+
+
+test("turns the Wrapped's hours into books, movies, seasons and albums and shows each player's top duo and equivalents", async () => {
+  const { wrapped, css } = await sources();
+  const leaderboard = await read("lib/leaderboard.ts");
+  const enrichment = await read("db/player-enrichment.ts");
+  const query = await read("lib/wrapped-2026.ts");
+  // Group-level time equivalences sit between the meta panels and the roster.
+  assert.match(wrapped, /import \{ wrappedTimeEquivalents \} from "\.\.\/\.\.\/lib\/wrapped-equivalents";/);
+  assert.match(wrapped, /const equivalents = wrappedTimeEquivalents\(totals\.durationSeconds\);/);
+  assert.match(wrapped, /className="wrapped__equivalents"/);
+  assert.match(wrapped, /El tiempo, en otras unidades/);
+  assert.match(wrapped, /<dt>Leer<\/dt>/);
+  assert.match(wrapped, /<dt>Ver<\/dt>/);
+  assert.match(wrapped, /<dt>Maratonear<\/dt>/);
+  assert.match(wrapped, /<dt>Escuchar<\/dt>/);
+  assert.match(wrapped, /wrapped__equivalents-note">5 h de lectura por libro/);
+  assert.match(wrapped, /wrapped__equivalents-note">2 h por película/);
+  assert.match(wrapped, /wrapped__equivalents-note">10 capítulos · 8 h por temporada/);
+  assert.match(wrapped, /wrapped__equivalents-note">45 min por álbum/);
+  assert.match(wrapped, /className="wrapped__equivalents-foot"/);
+  assert.match(wrapped, /equivalents\.hoursPerDay/);
+  // Every player card also carries the year's favorite teammate and a compact
+  // books/days equivalence, in fixed tracks shared by all cards.
+  assert.match(wrapped, /const equivalents = wrappedTimeEquivalents\(entry\.durationSeconds\);/);
+  assert.match(wrapped, /const duo = entry\.duo \?\? null;/);
+  assert.match(wrapped, /className="wrapped__notes"/);
+  assert.match(wrapped, /className="wrapped__duo"/);
+  assert.match(wrapped, /Dupla más frecuente: <b translate="no">\{duoName\}<\/b>/);
+  assert.match(wrapped, /className="wrapped__equiv"/);
+  assert.match(wrapped, /formatCount\} delay=\{baseDelay \+ 430\}/);
+  assert.match(wrapped, /formatOneDecimal\} delay=\{baseDelay \+ 460\}/);
+  assert.match(wrapped, /Dupla más frecuente de \$\{name\} en 2026:/);
+  // Payload compatibility: older wrapped players without a duo still validate.
+  assert.match(leaderboard, /export type WrappedDuo = \{/);
+  assert.match(leaderboard, /duo\?: WrappedDuo \| null;/);
+  assert.match(leaderboard, /isWrappedDuo\(value\.duo\)/);
+  // The new query is bounded to 2026 and the fold reads it.
+  assert.match(query, /export const WRAPPED_PLAYER_DUO_QUERY = /);
+  assert.match(query, /GROUP BY s\.player_id, peer_id/);
+  assert.match(enrichment, /WRAPPED_PLAYER_DUO_QUERY/);
+  assert.match(enrichment, /duos: duos\.results \?\? \[\]/);
+  // Presentation: four tiles become two on phones, and the section enters in
+  // sequence with reduced motion showing everything settled.
+  assert.match(css, /\.wrapped__equivalents-grid \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__notes \{ grid-area: notes;/);
+  assert.match(css, /\.wrapped-dialog\[data-state="open"\] \.wrapped__equivalents \{ animation: wrapped-rise/);
+  const phones = css.slice(css.indexOf("@media (max-width: 719px)"));
+  assert.match(phones, /\.wrapped__equivalents-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.wrapped__equivalents,[\s\S]*animation: none !important;/);
+});
+

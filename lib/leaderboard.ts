@@ -267,6 +267,13 @@ export type WrappedBestGame = {
   won: boolean;
 };
 
+/** A player's most frequent same-team teammate in 2026, with their shared record. */
+export type WrappedDuo = {
+  playerId: string;
+  games: number;
+  wins: number;
+};
+
 export type WrappedPlayer = {
   playerId: string;
   games: number;
@@ -285,6 +292,8 @@ export type WrappedPlayer = {
   tenKillGames: number;
   cleanGames: number;
   bestWinStreak: number;
+  /** Absent on payloads built before the year's duo query existed. */
+  duo?: WrappedDuo | null;
 };
 
 /** The 2026 year in numbers, resolved from the year's matches on the read path. */
@@ -785,6 +794,13 @@ function isWrappedBestGame(value: unknown): value is WrappedBestGame {
     typeof value.won === "boolean";
 }
 
+function isWrappedDuo(value: unknown): value is WrappedDuo {
+  return isRecord(value) &&
+    typeof value.playerId === "string" &&
+    isWrappedCount(value.games) &&
+    isWrappedCount(value.wins);
+}
+
 function isWrappedPlayer(value: unknown): value is WrappedPlayer {
   return isRecord(value) &&
     typeof value.playerId === "string" &&
@@ -803,7 +819,8 @@ function isWrappedPlayer(value: unknown): value is WrappedPlayer {
     (value.bestGame === null || isWrappedBestGame(value.bestGame)) &&
     isWrappedCount(value.tenKillGames) &&
     isWrappedCount(value.cleanGames) &&
-    isWrappedCount(value.bestWinStreak);
+    isWrappedCount(value.bestWinStreak) &&
+    (value.duo === undefined || value.duo === null || isWrappedDuo(value.duo));
 }
 
 function isWrapped2026(value: unknown): value is Wrapped2026 {

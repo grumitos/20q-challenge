@@ -13,6 +13,7 @@ import {
   WRAPPED_2026_START_MS,
   WRAPPED_PLAYER_BEST_GAME_QUERY,
   WRAPPED_PLAYER_CHAMPION_QUERY,
+  WRAPPED_PLAYER_DUO_QUERY,
   WRAPPED_PLAYER_ROLE_QUERY,
   WRAPPED_PLAYER_STREAK_QUERY,
   WRAPPED_TIME_BUCKETS_QUERY,
@@ -266,7 +267,7 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
     assists: 40,
   });
 
-  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks, bestGames });
+  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks, bestGames, duos: [] });
   assert.equal(wrapped.year, 2026);
   assert.deepEqual(wrapped.time, {
     peakMonth: { month: 8, games: 7 },
@@ -301,6 +302,7 @@ test("folds the 2026 wrapped from the year-bounded SQL queries", async () => {
   assert.equal(inti.tenKillGames, 0);
   assert.equal(inti.cleanGames, 2);
   assert.equal(inti.bestWinStreak, 3);
+  assert.equal(inti.duo, null);
   assert.equal(inti.roles.MIDDLE, 5);
   assert.equal(inti.roles.TOP, 3);
 
@@ -341,7 +343,7 @@ test("folds each player's worst champion and highlights from the 2026 rows", asy
   const champions = db.prepare(WRAPPED_PLAYER_CHAMPION_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
   const streaks = db.prepare(WRAPPED_PLAYER_STREAK_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
   const bestGames = db.prepare(WRAPPED_PLAYER_BEST_GAME_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
-  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks, bestGames });
+  const wrapped = foldWrapped2026({ totals, buckets, roles, champions, streaks, bestGames, duos: [] });
   const inti = wrapped.players[0];
 
   assert.equal(inti.games, 11);
@@ -391,15 +393,73 @@ test("folds a champion whose name arrives split across rows into the year's tota
     ],
     streaks: [],
     bestGames: [],
+    duos: [
+      { player_id: "inti", peer_id: "zed", games: 5, wins: 2 },
+      { player_id: "inti", peer_id: "rvn", games: 5, wins: 3 },
+      { player_id: "inti", peer_id: "miqi", games: 5, wins: 3 },
+      { player_id: "inti", peer_id: "inti", games: 99, wins: 99 },
+    ],
   });
   assert.equal(wrapped.players.length, 1);
   assert.equal(wrapped.players[0].mostPlayed?.id, "Ahri");
   assert.equal(wrapped.players[0].mostPlayed?.games, 3);
   assert.equal(wrapped.players[0].mostPlayed?.wins, 2);
+  // Most games first, then shared wins, then the alphabetically first peer;
+  // a row naming the player themself is never a duo.
+  assert.deepEqual(wrapped.players[0].duo, { playerId: "miqi", games: 5, wins: 3 });
   assert.equal(wrapped.topChampions.length, 1);
   assert.equal(wrapped.topChampions[0].id, "Ahri");
   assert.equal(wrapped.topChampions[0].games, 3);
   assert.equal(wrapped.topChampions[0].wins, 2);
+});
+
+test("tallies same-team 2026 duos inside the window with their shared wins", async () => {
+  const db = await migratedDatabase();
+  const roster = (intiTeam, miqiTeam, rvnTeam) => JSON.stringify([
+    { championId: "1", championName: "Annie", teamId: intiTeam, gameName: "INTI", tagLine: "20CM", challengePlayerId: "inti" },
+    { championId: "2", championName: "Olaf", teamId: miqiTeam, gameName: "miqi", tagLine: "8745", challengePlayerId: "miqi" },
+    { championId: "3", championName: "Ahri", teamId: rvnTeam, gameName: "RVN", tagLine: "2105", challengePlayerId: "rvn" },
+    { championId: "4", championName: "Zed", teamId: 200, gameName: "Rival", tagLine: "LAS", challengePlayerId: null },
+  ]);
+  const insert = (matchId, at, intiWon, intiTeam, miqiTeam, rvnTeam) => {
+    db.exec(`INSERT INTO ranked_matches (match_id, game_start_timestamp, duration_seconds, participants, recorded_at)
+             VALUES ('${matchId}', ${at}, 1800, '${roster(intiTeam, miqiTeam, rvnTeam)}', ${at})`);
+    const results = { inti: intiWon, miqi: miqiTeam === intiTeam ? intiWon : !intiWon, rvn: rvnTeam === intiTeam ? intiWon : !intiWon };
+    for (const [playerId, champion, won] of [["inti", "Ahri", results.inti], ["miqi", "Jinx", results.miqi], ["rvn", "Zed", results.rvn]]) {
+      db.exec(`INSERT INTO player_match_stats (player_id, match_id, game_start_timestamp, champion_id, champion_name, kills, deaths, assists, won, role)
+               VALUES ('${playerId}', '${matchId}', ${at}, '${champion}', '${champion}', 1, 1, 1, ${won ? 1 : 0}, 'MIDDLE')`);
+    }
+  };
+  const at = (offset) => WRAPPED_2026_START_MS + 10_000 + offset;
+  // Four same-team games with miqi (three wins) and two with rvn (both wins).
+  insert("D1", at(1_000), true, 100, 100, 200);
+  insert("D2", at(2_000), true, 200, 200, 100);
+  insert("D3", at(3_000), true, 100, 100, 200);
+  insert("D4", at(4_000), false, 100, 100, 200);
+  insert("D5", at(5_000), true, 100, 200, 100);
+  insert("D6", at(6_000), true, 200, 100, 200);
+  // Games either side of the calendar year never inflate the tally.
+  insert("OLD", WRAPPED_2026_START_MS - 1, true, 100, 200, 100);
+  insert("NEW", WRAPPED_2026_END_MS, true, 100, 200, 100);
+
+  const rows = db.prepare(WRAPPED_PLAYER_DUO_QUERY).all(WRAPPED_2026_START_MS, WRAPPED_2026_END_MS);
+  const forInti = rows.filter((row) => row.player_id === "inti");
+  assert.deepEqual(forInti.map((row) => ({ peer: row.peer_id, games: row.games, wins: row.wins })), [
+    { peer: "miqi", games: 4, wins: 3 },
+    { peer: "rvn", games: 2, wins: 2 },
+  ]);
+  assert.deepEqual(rows.filter((row) => row.player_id === "rvn" && row.peer_id === "miqi"), []);
+
+  const wrapped = foldWrapped2026({
+    totals: { games: 3, duration_seconds: 3600, longest_duration_seconds: 1800, longest_match_id: null, kills: 9, deaths: 3, assists: 12 },
+    buckets: [],
+    roles: [{ player_id: "inti", role: "MIDDLE", games: 6, wins: 4, kills: 6, deaths: 6, assists: 6, duration_seconds: 10_800, best_kills: 1, ten_kill_games: 0, clean_games: 0 }],
+    champions: [],
+    streaks: [],
+    bestGames: [],
+    duos: rows,
+  });
+  assert.deepEqual(wrapped.players[0].duo, { playerId: "miqi", games: 4, wins: 3 });
 });
 
 test("bounds every enrichment query so a reader's cost cannot grow with history", async () => {
@@ -467,12 +527,13 @@ test("bounds every enrichment query so a reader's cost cannot grow with history"
     "WRAPPED_PLAYER_CHAMPION_QUERY",
     "WRAPPED_PLAYER_STREAK_QUERY",
     "WRAPPED_PLAYER_BEST_GAME_QUERY",
+    "WRAPPED_PLAYER_DUO_QUERY",
   ].map((name) => {
     const declaration = wrappedSource.indexOf(`export const ${name} = `);
     const start = wrappedSource.indexOf("`", declaration) + 1;
     return wrappedSource.slice(start, wrappedSource.indexOf("`;", start));
   });
-  assert.equal(wrappedQueries.length, 6);
+  assert.equal(wrappedQueries.length, 7);
   for (const query of wrappedQueries) {
     assert.ok(
       /\b(?:\w+\.)?game_start_timestamp >= \? AND (?:\w+\.)?game_start_timestamp < \?/.test(query),

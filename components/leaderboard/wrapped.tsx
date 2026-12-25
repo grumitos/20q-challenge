@@ -13,6 +13,7 @@ import {
   roleShares,
   winRateTone,
 } from "../../lib/ui-format";
+import { wrappedTimeEquivalents } from "../../lib/wrapped-equivalents";
 import { ExternalIcon } from "./icons";
 import { Avatar, ChampionBars, RoleBarList } from "./primitives";
 
@@ -26,12 +27,16 @@ const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes
 const NUMBER_FORMAT = new Intl.NumberFormat("es-PE");
 
 /** Mirror of the CSS entrance rhythm, so the numbers start as the card lands. */
-const CARD_DELAY_MS = 160;
+const CARD_DELAY_MS = 200;
 const CARD_STEP_MS = 40;
 const COUNT_DURATION_MS = 900;
 
 function formatCount(value: number) {
   return NUMBER_FORMAT.format(Math.max(0, Math.round(value)));
+}
+
+function plural(count: number, singular: string, many: string) {
+  return Math.round(count) === 1 ? singular : many;
 }
 
 function formatHours(seconds: number) {
@@ -201,15 +206,19 @@ function ChampionSet({ entry, version }: { entry: WrappedPlayer; version: string
   );
 }
 
-function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds, totals }: {
+function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds, totals, duoName }: {
   entry: WrappedPlayer;
   player: PlayerSnapshot | undefined;
   version: string;
   place: number;
   maxDurationSeconds: number;
   totals: Pick<Wrapped2026["totals"], "kills" | "deaths" | "assists">;
+  duoName: string | null;
 }) {
   const mainRole = roleShares(entry.roles)[0];
+  const equivalents = wrappedTimeEquivalents(entry.durationSeconds);
+  const duo = entry.duo ?? null;
+  const duoWinRate = duo ? (duo.wins / Math.max(1, duo.games)) * 100 : 0;
   const name = player ? firstName(player.gameName) : entry.playerId;
   const winRate = entry.games > 0 ? (entry.wins / entry.games) * 100 : 0;
   const winRateLabel = winRateTone(winRate, entry.games, 1);
@@ -327,6 +336,29 @@ function WrappedPlayerCard({ entry, player, version, place, maxDurationSeconds, 
         <span><b className="mono"><AnimatedNumber value={entry.tenKillGames} format={formatCount} delay={baseDelay + 370} /></b> con 10+ kills</span>
         <span><b className="mono"><AnimatedNumber value={entry.championPool} format={formatCount} delay={baseDelay + 400} /></b> campeones</span>
       </p>
+      <div className="wrapped__notes">
+        {duo && duoName ? (
+          <p
+            className="wrapped__duo"
+            title={`Dupla más frecuente de ${name} en 2026: ${duoName}, ${duo.games} ${plural(duo.games, "partida", "partidas")} juntos, ${formatPercent(duoWinRate)} de victorias`}
+          >
+            Dupla más frecuente: <b translate="no">{duoName}</b>{" "}
+            <span className="mono">· {formatCount(duo.games)} p · {formatPercent(duoWinRate)}</span>
+          </p>
+        ) : (
+          <p className="wrapped__duo">Sin dupla frecuente en 2026</p>
+        )}
+        <p
+          className="wrapped__equiv"
+          title={`Equivale a ${equivalents.books} ${plural(equivalents.books, "libro", "libros")} de 5 h cada uno`}
+        >
+          Equivale a <b className="mono"><AnimatedNumber value={equivalents.books} format={formatCount} delay={baseDelay + 430} /></b>{" "}
+          {plural(equivalents.books, "libro", "libros")}
+          {" · "}
+          <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={baseDelay + 460} /></b>{" "}
+          {plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")}
+        </p>
+      </div>
       <ChampionSet entry={entry} version={version} />
     </article>
   );
@@ -353,6 +385,7 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
   const peakWeekday = time.peakWeekday ? WEEKDAYS[time.peakWeekday.weekday] ?? "—" : "—";
   const peakHour = time.peakHour ? `${String(time.peakHour.hour).padStart(2, "0")}:00` : "—";
   const longestHref = totals.longestMatchId ? matchDetailsUrl(totals.longestMatchId) : null;
+  const equivalents = wrappedTimeEquivalents(totals.durationSeconds);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -480,23 +513,79 @@ export function WrappedDialog({ open, wrapped, standings, version, onOpenChange 
                 </section>
               </div>
 
+              <section className="wrapped__equivalents" aria-label="Equivalencias del tiempo jugado">
+                <div className="section-label">
+                  <span>El tiempo, en otras unidades</span>
+                  <span>Fuera de la Grieta</span>
+                </div>
+                <p className="wrapped__equivalents-lead">
+                  Las <b className="mono"><AnimatedNumber value={totals.durationSeconds} format={formatHours} delay={180} /> h</b> del grupo alcanzan para…
+                </p>
+                <dl className="wrapped__equivalents-grid">
+                  <div>
+                    <dt>Leer</dt>
+                    <dd>
+                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.books} format={formatCount} delay={200} /></b>
+                      <span className="wrapped__equivalents-unit">{plural(equivalents.books, "libro", "libros")}</span>
+                      <small className="wrapped__equivalents-note">5 h de lectura por libro</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Ver</dt>
+                    <dd>
+                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.movies} format={formatCount} delay={230} /></b>
+                      <span className="wrapped__equivalents-unit">{plural(equivalents.movies, "película", "películas")}</span>
+                      <small className="wrapped__equivalents-note">2 h por película</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Maratonear</dt>
+                    <dd>
+                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.seasons} format={formatCount} delay={260} /></b>
+                      <span className="wrapped__equivalents-unit">{plural(equivalents.seasons, "temporada", "temporadas")}</span>
+                      <small className="wrapped__equivalents-note">10 capítulos · 8 h por temporada</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Escuchar</dt>
+                    <dd>
+                      <b className="mono wrapped__equivalents-number"><AnimatedNumber value={equivalents.albums} format={formatCount} delay={290} /></b>
+                      <span className="wrapped__equivalents-unit">{plural(equivalents.albums, "álbum", "álbumes")}</span>
+                      <small className="wrapped__equivalents-note">45 min por álbum</small>
+                    </dd>
+                  </div>
+                </dl>
+                <p className="wrapped__equivalents-foot">
+                  Eso equivale a <b className="mono"><AnimatedNumber value={equivalents.days} format={formatOneDecimal} delay={320} /></b>{" "}
+                  {plural(Math.round(equivalents.days * 10) / 10, "día seguido", "días seguidos")} de juego, o{" "}
+                  <b className="mono"><AnimatedNumber value={equivalents.hoursPerDay} format={formatOneDecimal} delay={350} /></b> h al día durante todo 2026.
+                </p>
+              </section>
+
               <section className="wrapped__players" aria-label="Jugadores en 2026">
                 <div className="section-label">
                   <span>Jugadores</span>
                   <span>Por tiempo jugado</span>
                 </div>
                 <div className="wrapped__grid">
-                  {wrapped.players.map((entry, index) => (
-                    <WrappedPlayerCard
-                      key={entry.playerId}
-                      entry={entry}
-                      player={roster.get(entry.playerId)}
-                      version={version}
-                      place={index + 1}
-                      maxDurationSeconds={maxDurationSeconds}
-                      totals={totals}
-                    />
-                  ))}
+                  {wrapped.players.map((entry, index) => {
+                    const duo = entry.duo ?? null;
+                    const duoName = duo
+                      ? firstName(roster.get(duo.playerId)?.gameName ?? duo.playerId)
+                      : null;
+                    return (
+                      <WrappedPlayerCard
+                        key={entry.playerId}
+                        entry={entry}
+                        player={roster.get(entry.playerId)}
+                        version={version}
+                        place={index + 1}
+                        maxDurationSeconds={maxDurationSeconds}
+                        totals={totals}
+                        duoName={duoName}
+                      />
+                    );
+                  })}
                 </div>
               </section>
             </section>

@@ -4,6 +4,7 @@ import {
   type Wrapped2026,
   type WrappedBestGame,
   type WrappedChampion,
+  type WrappedDuo,
   type WrappedPlayer,
 } from "./leaderboard.ts";
 
@@ -130,6 +131,30 @@ export const WRAPPED_PLAYER_BEST_GAME_QUERY = `
   FROM year_stats
   WHERE game_rank = 1`;
 
+/**
+ * Every same-team pairing between roster members inside 2026, with the games
+ * and wins they shared. Folded to one favorite teammate per player in JS, so
+ * ties are resolved by wins and then the peer's id, never by SQL row order.
+ */
+export const WRAPPED_PLAYER_DUO_QUERY = `
+  SELECT s.player_id AS player_id,
+         json_extract(participant.value, '$.challengePlayerId') AS peer_id,
+         COUNT(*) AS games,
+         COALESCE(SUM(s.won), 0) AS wins
+  FROM player_match_stats s
+  JOIN ranked_matches m ON m.match_id = s.match_id
+  JOIN json_each(m.participants) AS participant
+  WHERE s.game_start_timestamp >= ? AND s.game_start_timestamp < ?
+    AND json_extract(participant.value, '$.challengePlayerId') IS NOT NULL
+    AND json_extract(participant.value, '$.challengePlayerId') <> s.player_id
+    AND json_extract(participant.value, '$.teamId') = (
+      SELECT json_extract(own.value, '$.teamId')
+      FROM json_each(m.participants) AS own
+      WHERE json_extract(own.value, '$.challengePlayerId') = s.player_id
+    )
+  GROUP BY s.player_id, peer_id
+  ORDER BY s.player_id, games DESC, wins DESC, peer_id`;
+
 export type WrappedTotalsRow = {
   games: number;
   duration_seconds: number;
@@ -174,6 +199,13 @@ export type WrappedBestGameRow = {
   deaths: number;
   assists: number;
   won: number;
+};
+
+export type WrappedDuoRow = {
+  player_id: string;
+  peer_id: string;
+  games: number;
+  wins: number;
 };
 
 export type WrappedChampionRow = {
@@ -235,6 +267,7 @@ export function foldWrapped2026(input: {
   champions: readonly WrappedChampionRow[];
   streaks: readonly WrappedStreakRow[];
   bestGames: readonly WrappedBestGameRow[];
+  duos: readonly WrappedDuoRow[];
 }): Wrapped2026 {
   const players = new Map<string, WrappedPlayer>();
   const playerChampions = new Map<string, Map<string, WrappedChampion>>();
@@ -262,6 +295,7 @@ export function foldWrapped2026(input: {
         tenKillGames: 0,
         cleanGames: 0,
         bestWinStreak: 0,
+        duo: null,
       };
       players.set(playerId, player);
     }
@@ -349,6 +383,25 @@ export function foldWrapped2026(input: {
     };
     player.bestGame = bestGame;
     player.bestKills = Math.max(player.bestKills, bestGame.kills);
+  }
+
+  const duoByPlayer = new Map<string, WrappedDuo>();
+  for (const row of input.duos) {
+    const games = Number(row.games) || 0;
+    if (games <= 0 || row.player_id === row.peer_id) continue;
+    const wins = Math.min(games, Math.max(0, Number(row.wins) || 0));
+    const candidate: WrappedDuo = { playerId: row.peer_id, games, wins };
+    const current = duoByPlayer.get(row.player_id);
+    const better = !current ||
+      candidate.games > current.games ||
+      (candidate.games === current.games && candidate.wins > current.wins) ||
+      (candidate.games === current.games && candidate.wins === current.wins &&
+        candidate.playerId.localeCompare(current.playerId) < 0);
+    if (better) duoByPlayer.set(row.player_id, candidate);
+  }
+  for (const [playerId, duo] of duoByPlayer) {
+    const player = players.get(playerId);
+    if (player) player.duo = duo;
   }
 
   let peakMonth: BucketPeak | null = null;
